@@ -4,6 +4,8 @@
 //   xabarBer('Saqlab bo\'lmadi', 'xato');        // qizil
 //   if (await tasdiqla({ sarlavha: 'Moshinani o\'chirasizmi?', xavfli: true })) { ... }
 
+import type { IkonkaNomi } from './Ikonka';
+
 export type XabarTuri = 'yaxshi' | 'xato' | 'malumot';
 export type TasdiqSorovi = {
   sarlavha: string;
@@ -11,6 +13,7 @@ export type TasdiqSorovi = {
   tasdiqMatni?: string;
   bekorMatni?: string;
   xavfli?: boolean;
+  ikonka?: IkonkaNomi; // matn yonida doira ichida belgi (masalan, 'almashtirish')
 };
 
 export function xabarBer(matn: string, tur: XabarTuri = 'yaxshi') {

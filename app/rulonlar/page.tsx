@@ -5,7 +5,7 @@ import SmenaFormasi from '@/components/SmenaFormasi';
 import SmenaYakunlashOynasi, { type SmenaXulosasi } from '@/components/SmenaYakunlashOynasi';
 import { useRulonlar } from '@/hooks/useRulonlar';
 import { almashuvEslatmasi, keyingiSmena, oldingiSmena, smenaQisqa, tungimi, type SmenaNuqtasi } from '@/lib/smena';
-import { moshinaRaqami } from '@/lib/moshina';
+import { moshinaNomi, moshinaRaqami } from '@/lib/moshina';
 import { BoshHolat, Ikonka, Korsatkich, Ogohlantirish, SahifaSarlavhasi, Tugma, tasdiqla, xabarBer } from '@/components/ui';
 import { kgFormat } from '@/components/SmenaYakunlashOynasi';
 
@@ -13,6 +13,7 @@ export default function RulonlarSahifasi() {
   const {
     moshinalar, sana, smenaTuri, kontrolchi, setKontrolchi, master, setMaster,
     moshinaMaqotlari, moshinaQoshish, jadvalniOchirish, handleMoshinaDataChange, oldingiSmenadanKochirish,
+    zakazniAlmashtirish, zakazniQaytarish,
     joriy, rejim, smenagaOtish, tugaganniOchish, joriygaQaytish
   } = useRulonlar();
 
@@ -25,18 +26,18 @@ export default function RulonlarSahifasi() {
 
   // Joriy smena xulosasi: kg yozilgan rulonlar, ular bor moshinalar va jami kg
   const smenaXulosasi = (): SmenaXulosasi => {
-    let moshina = 0;
+    const ishlagan = new Set<string>(); // moshina bir smenada bir necha zakazda bo'lsa ham bitta sanaladi
     let rulon = 0;
     let kg = 0;
     moshinalar.forEach((m: any) => {
       const toldirilgan = (moshinaMaqotlari[m.id]?.rulonlar || [])
         .map((r: any) => parseFloat(String(r?.kg ?? '').replace(',', '.')))
         .filter((n: number) => Number.isFinite(n) && n > 0);
-      if (toldirilgan.length > 0) moshina++;
+      if (toldirilgan.length > 0) ishlagan.add(String(moshinaRaqami(moshinaMaqotlari[m.id]?.raqam) ?? `id:${m.id}`));
       rulon += toldirilgan.length;
       kg += toldirilgan.reduce((j: number, n: number) => j + n, 0);
     });
-    return { moshina, rulon, kg };
+    return { moshina: ishlagan.size, rulon, kg };
   };
   // Smenani yakunlashdan oldin: to'ldirilmay qolgan joylar (ogohlantirish uchun)
   const smenaKamchiliklari = (): string[] => {
@@ -58,6 +59,16 @@ export default function RulonlarSahifasi() {
       const nomi = bosh(d.raqam) ? `${i + 1}-moshina` : String(d.raqam).trim();
       const rulonlar: any[] = Array.isArray(d.rulonlar) ? d.rulonlar : [];
       const kgBor = rulonlar.some((r) => !bosh(r?.kg));
+      const nuqsonliKgsiz = () =>
+        rulonlar.forEach((r, j) => {
+          const nuqsonBor = Object.values(r?.nuqsonlar || {}).some((v) => !bosh(v));
+          if (nuqsonBor && bosh(r?.kg)) natija.push(`${nomi}: ${j + 1}-rulonda nuqson bor, lekin kg yozilmagan`);
+        });
+      // Tugagan zakaz kartasi: faqat "nuqson bor, kg yo'q" tekshiriladi
+      if (d.zakazTugadi === true) {
+        nuqsonliKgsiz();
+        return;
+      }
       const yozilmagan = MAYDONLAR.filter(([k]) => bosh(d[k])).map(([, n]) => n);
       if (!kgBor && yozilmagan.length === MAYDONLAR.length) {
         natija.push(`${nomi}: bo'sh moshina — kerak bo'lmasa o'chiring`);
@@ -65,10 +76,7 @@ export default function RulonlarSahifasi() {
       }
       if (yozilmagan.length) natija.push(`${nomi}: ${yozilmagan.join(', ')} yozilmagan`);
       if (!kgBor) natija.push(`${nomi}: birorta rulon kg yozilmagan`);
-      rulonlar.forEach((r, j) => {
-        const nuqsonBor = Object.values(r?.nuqsonlar || {}).some((v) => !bosh(v));
-        if (nuqsonBor && bosh(r?.kg)) natija.push(`${nomi}: ${j + 1}-rulonda nuqson bor, lekin kg yozilmagan`);
-      });
+      nuqsonliKgsiz();
     });
     return natija;
   };
@@ -137,15 +145,42 @@ export default function RulonlarSahifasi() {
   const faqatKorish = rejim === 'arxiv';
   const smenaBoshqaruvchi = rol === 'admin' || rol === 'master';
 
-  // Bir smenada bir moshina raqami ikki marta yozilsa, ikkalasi qizil bo'ladi
+  // Tugagan zakaz kartasimi (smena ichida shu moshinada yangi zakaz boshlangan)
+  type KartaId = string | number;
+  const tugaganmi = (id: KartaId) => moshinaMaqotlari[id]?.zakazTugadi === true;
+
+  // Bir smenada bir moshina raqami FAOL kartalarda ikki marta yozilsa, ikkalasi qizil bo'ladi
+  // (tugagan zakaz bilan yangi zakaz takror hisoblanmaydi)
   const raqamlarSoni: Record<number, number> = {};
   moshinalar.forEach((m: any) => {
     const n = moshinaRaqami(moshinaMaqotlari[m.id]?.raqam);
-    if (n) raqamlarSoni[n] = (raqamlarSoni[n] || 0) + 1;
+    if (n && !tugaganmi(m.id)) raqamlarSoni[n] = (raqamlarSoni[n] || 0) + 1;
   });
-  const takrorlanadimi = (id: any) => {
+  const takrorlanadimi = (id: KartaId) => {
     const n = moshinaRaqami(moshinaMaqotlari[id]?.raqam);
-    return !!n && raqamlarSoni[n] > 1;
+    return !!n && !tugaganmi(id) && raqamlarSoni[n] > 1;
+  };
+
+  // Ekrandagi tartib: faol kartalar o'z tartibida, tugagan zakazlar har doim eng pastda
+  const korinadiganMoshinalar = [...moshinalar.filter((m) => !tugaganmi(m.id)), ...moshinalar.filter((m) => tugaganmi(m.id))];
+
+  // Kartaga raqam yozib bo'lindi: shu raqamli faol karta bor bo'lsa — "zakaz almashtirilsinmi?"
+  const raqamKiritildi = async (id: KartaId, raqam: string) => {
+    const n = moshinaRaqami(raqam);
+    if (!n || tugaganmi(id)) return;
+    const eski = moshinalar.find((m) => m.id !== id && !tugaganmi(m.id) && moshinaRaqami(moshinaMaqotlari[m.id]?.raqam) === n);
+    if (!eski) return;
+    const nomi = moshinaNomi(n);
+    const ha = await tasdiqla({
+      ikonka: 'almashtirish',
+      sarlavha: `${nomi} moshinada zakaz almashtirilsinmi?`,
+      matn: "Eski zakaz kartasi ro'yxat oxiriga tushadi, ma'lumotlari saqlanib qoladi. Operator yangi kartaga ko'chadi.",
+      tasdiqMatni: 'Ha, almashtirish',
+      bekorMatni: "Yo'q"
+    });
+    if (!ha) return;
+    zakazniAlmashtirish(id, eski.id);
+    xabarBer(`${nomi}: yangi zakaz boshlandi`);
   };
   const oldingi = sana && smenaTuri ? oldingiSmena(sana, smenaTuri) : null;
   const oldingiNomi = oldingi ? `${oldingi.sana.split('-').reverse().slice(0, 2).join('.')} ${smenaQisqa(oldingi.smena)}` : '';
@@ -268,20 +303,41 @@ export default function RulonlarSahifasi() {
 
       {/* Moshinalar */}
       <div className="space-y-3 md:space-y-4">
-        {moshinalar.map((moshina) => (
-          <div key={`${sana}_${smenaTuri}_${moshina.id}`} className="bg-sirt border border-chiziq rounded-karta overflow-hidden">
-            <ApparatCard
-              id={moshina.id}
-              initialData={moshinaMaqotlari[moshina.id] || {}}
-              onDataChange={(data: any) => handleMoshinaDataChange(moshina.id, data)}
-              joriySana={sana}
-              rol={rol}
-              readOnly={faqatKorish}
-              raqamTakror={takrorlanadimi(moshina.id)}
-              onOchirish={masterHuquqi ? () => moshinaniOchirish(moshina.id) : undefined}
-            />
-          </div>
-        ))}
+        {korinadiganMoshinalar.map((moshina, i) => {
+          const tugagan = tugaganmi(moshina.id);
+          const birinchiTugagan = tugagan && (i === 0 || !tugaganmi(korinadiganMoshinalar[i - 1].id));
+          return (
+            <React.Fragment key={`${sana}_${smenaTuri}_${moshina.id}`}>
+              {birinchiTugagan && (
+                <div className="flex items-center gap-3 pt-2">
+                  <span className="text-xs font-bold uppercase tracking-wide text-matn-3">Tugagan zakazlar</span>
+                  <span className="flex-1 border-t border-dashed border-chiziq-2" />
+                </div>
+              )}
+              <div
+                className={
+                  tugagan
+                    ? 'bg-sirt-2/60 border border-dashed border-chiziq-2 rounded-karta overflow-hidden'
+                    : 'bg-sirt border border-chiziq rounded-karta overflow-hidden'
+                }
+              >
+                <ApparatCard
+                  id={moshina.id}
+                  initialData={moshinaMaqotlari[moshina.id] || {}}
+                  onDataChange={(data: any) => handleMoshinaDataChange(moshina.id, data)}
+                  joriySana={sana}
+                  rol={rol}
+                  readOnly={faqatKorish}
+                  raqamTakror={takrorlanadimi(moshina.id)}
+                  onOchirish={masterHuquqi ? () => moshinaniOchirish(moshina.id) : undefined}
+                  zakazTugadi={tugagan}
+                  onRaqamKiritildi={masterHuquqi ? (raqam: string) => raqamKiritildi(moshina.id, raqam) : undefined}
+                  onZakazQaytarish={masterHuquqi ? () => zakazniQaytarish(moshina.id) : undefined}
+                />
+              </div>
+            </React.Fragment>
+          );
+        })}
       </div>
 
       {masterHuquqi && moshinalar.length > 0 && (

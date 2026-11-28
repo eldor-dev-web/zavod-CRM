@@ -66,7 +66,21 @@ export default function UiQatlami() {
           </>
         }
       >
-        {tasdiq?.matn}
+        {tasdiq?.ikonka ? (
+          <div className="flex items-start gap-3">
+            <span
+              className={cn(
+                'shrink-0 w-10 h-10 rounded-full flex items-center justify-center',
+                tasdiq.xavfli ? 'bg-xato-och text-xato' : 'bg-asosiy-och text-asosiy'
+              )}
+            >
+              <Ikonka nom={tasdiq.ikonka} className="w-5 h-5" />
+            </span>
+            <div className="pt-1.5">{tasdiq.matn}</div>
+          </div>
+        ) : (
+          tasdiq?.matn
+        )}
       </Oyna>
     </>
   );

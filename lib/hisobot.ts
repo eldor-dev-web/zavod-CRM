@@ -19,7 +19,7 @@ import { joriySmenaYozuvi } from '@/lib/joriySmena';
 export const HISOBOT_PREFIKSI = 'zavod_hisobot_'; // har smena uchun: zavod_hisobot_2026-11-21_DEN
 export const HISOBOT_KECHIKISHI_MS = 3 * 60 * 60 * 1000; // smena almashgandan keyin 3 soat kutiladi
 
-type Qator = { moshina: string; operator: string; rulon: number; kg: number; tartib: number };
+type Qator = { moshina: string; operator: string; rulon: number; kg: number; tartib: number; kalit: string };
 export type HisobotNatijasi =
   | { holat: 'yuborildi'; yangilangan: boolean }
   | { holat: 'bosh' | 'takror' | 'band' | 'topilmadi' | 'sozlanmagan' | 'kutilmoqda' }
@@ -39,6 +39,9 @@ export async function botTokeni(): Promise<string> {
   return typeof q === 'string' ? q.replace(/^"|"$/g, '').trim() : '';
 }
 
+// Noyob moshinalar soni (bir moshina bir necha zakazda ishlagan bo'lsa ham bitta)
+const moshinalarSoni = (qatorlar: Qator[]) => new Set(qatorlar.map((q) => q.kalit)).size;
+
 // Bazadan smenani o'qib, jadval qatorlariga aylantirish
 async function smenaQatorlari(sana: string, smenaTuri: string) {
   const smena = await prisma.smena.findFirst({
@@ -47,20 +50,42 @@ async function smenaQatorlari(sana: string, smenaTuri: string) {
   });
   if (!smena) return null;
 
-  const qatorlar: Qator[] = smena.moshinalar
+  const royxat = smena.moshinalar
     .map((m, i) => {
       const toldirilgan = m.rulonlar.filter((r) => typeof r.kg === 'number' && r.kg > 0);
       const n = moshinaRaqami(m.raqam);
       return {
-        moshina: n ? moshinaNomi(n) : m.raqam?.trim() || `#${i + 1}`,
+        nomi: n ? moshinaNomi(n) : m.raqam?.trim() || `#${i + 1}`,
+        lot: (m.lot || '').trim(),
         operator: (m.operator || '').trim() || '-',
         rulon: toldirilgan.length,
         kg: toldirilgan.reduce((j, r) => j + (r.kg as number), 0),
-        tartib: n ?? 100000 + i
+        tartib: n ?? 100000 + i,
+        // Bir moshinada smena ichida zakaz almashgan bo'lsa: avval tugagan zakaz, keyin yangisi
+        zakaz: m.zakazTugadi ? 0 : 1,
+        joy: m.tartib,
+        kalit: n ? `n${n}` : `i${i}`
       };
     })
     .filter((q) => q.rulon > 0)
-    .sort((a, b) => a.tartib - b.tartib);
+    .sort((a, b) => a.tartib - b.tartib || a.zakaz - b.zakaz || a.joy - b.joy);
+
+  // Bir moshina bir necha zakazda ishlagan bo'lsa — qatorlar lot bilan ajratiladi: "MK-8 (L-212)"
+  const soni = new Map<string, number>();
+  royxat.forEach((q) => soni.set(q.kalit, (soni.get(q.kalit) || 0) + 1));
+  const tartibi = new Map<string, number>();
+  const qatorlar: Qator[] = royxat.map((q) => {
+    const z = (tartibi.get(q.kalit) || 0) + 1;
+    tartibi.set(q.kalit, z);
+    return {
+      moshina: (soni.get(q.kalit) || 0) > 1 ? `${q.nomi} (${q.lot || `${z}-zakaz`})` : q.nomi,
+      operator: q.operator,
+      rulon: q.rulon,
+      kg: q.kg,
+      tartib: q.tartib,
+      kalit: q.kalit
+    };
+  });
 
   return { master: (smena.master || '').trim(), kontrolchi: (smena.kontrolchi || '').trim(), qatorlar };
 }
@@ -105,7 +130,7 @@ export function pdfChizish(o: { sana: string; smena: string; master: string; qat
     }
     if (i % 2 === 1) s.tortburchak(CHAP, y, ONG - CHAP, QATOR, [0.985, 0.987, 0.992]);
     const asos = y + 12.8;
-    s.matn(USTUN.moshina, asos, q.moshina, { olcham: 10, qalin: true });
+    s.matn(USTUN.moshina, asos, qisqartirish(pdfMatn(q.moshina), 10, USTUN.operator - USTUN.moshina - 6), { olcham: 10, qalin: true });
     s.matn(USTUN.operator, asos, qisqartirish(pdfMatn(q.operator), 10, USTUN.rulon - USTUN.operator - 90), { olcham: 10 });
     s.matn(USTUN.rulon, asos, sonFormat(q.rulon), { olcham: 10, ong: true });
     s.matn(USTUN.kg, asos, kgFormat(q.kg), { olcham: 10, ong: true });
@@ -121,7 +146,7 @@ export function pdfChizish(o: { sana: string; smena: string; master: string; qat
   }
   s.tortburchak(CHAP, y + 2, ONG - CHAP, 24, [0.93, 0.92, 1]);
   s.matn(USTUN.moshina, y + 18, 'JAMI', { olcham: 10.5, qalin: true });
-  s.matn(USTUN.operator, y + 18, `${o.qatorlar.length} ta moshina`, { olcham: 9.5, rang: [0.35, 0.38, 0.45] });
+  s.matn(USTUN.operator, y + 18, `${moshinalarSoni(o.qatorlar)} ta moshina`, { olcham: 9.5, rang: [0.35, 0.38, 0.45] });
   s.matn(USTUN.rulon, y + 18, sonFormat(jamiRulon), { olcham: 10.5, qalin: true, ong: true });
   s.matn(USTUN.kg, y + 18, kgFormat(jamiKg), { olcham: 10.5, qalin: true, ong: true });
 
@@ -168,7 +193,8 @@ export async function smenaHisobotiniYuborish(sana: string, smenaTuri: string): 
   if (malumot.qatorlar.length === 0) return { holat: 'bosh' };
 
   // Iz eski ko'rinishda (kontrolchisiz): aks holda avval yuborilgan smenalar "Yangilangan" bo'lib qayta ketadi
-  const iz = createHash('sha256').update(JSON.stringify({ master: malumot.master, qatorlar: malumot.qatorlar })).digest('hex').slice(0, 24);
+  const izQatorlari = malumot.qatorlar.map(({ moshina, operator, rulon, kg, tartib }) => ({ moshina, operator, rulon, kg, tartib }));
+  const iz = createHash('sha256').update(JSON.stringify({ master: malumot.master, qatorlar: izQatorlari })).digest('hex').slice(0, 24);
   const kalit = `${HISOBOT_PREFIKSI}${sana}_${smenaQisqa(smenaTuri)}`;
   const mavjud = await prisma.tizimXotira.findUnique({ where: { kalit } });
   const eski = (mavjud?.qiymat ?? null) as { iz?: string; holat?: string } | null;
@@ -195,7 +221,7 @@ export async function smenaHisobotiniYuborish(sana: string, smenaTuri: string): 
     const jamiRulon = malumot.qatorlar.reduce((j, q) => j + q.rulon, 0);
     const izoh =
       `${qisqa === 'DEN' ? '☀️' : '🌙'} <b>${sanaKorinishi(sana)} · ${qisqa}</b>\n` +
-      `${kgFormat(jamiKg)} kg · ${sonFormat(jamiRulon)} rulon · ${malumot.qatorlar.length} moshina` +
+      `${kgFormat(jamiKg)} kg · ${sonFormat(jamiRulon)} rulon · ${moshinalarSoni(malumot.qatorlar)} moshina` +
       (malumot.master ? `\nMaster: ${malumot.master.replace(/[<>&]/g, '')}` : '') +
       (malumot.kontrolchi ? `\nKontrolchi: ${malumot.kontrolchi.replace(/[<>&]/g, '')}` : '') +
       (yangilangan ? '\n🔄 Yangilangan' : '');

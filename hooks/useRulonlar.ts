@@ -306,9 +306,45 @@ export function useRulonlar() {
     setMoshinaMaqotlari(prev => { const yangi = { ...prev }; delete yangi[idToRemove]; return yangi; });
   };
 
-  // Karta o'zgarishi (yangilanish belgisi saqlanadi — aks holda karta o'zini qayta o'rnatib yuboradi)
+  // Karta o'zgarishi. Yangilanish belgisi va "zakaz tugagan" belgisi saqlanadi (ularni karta o'zi boshqarmaydi).
   const handleMoshinaDataChange = (id: MoshinaId, data: any) =>
-    setMoshinaMaqotlari((prev) => ({ ...prev, [id]: { ...data, _yangilanish: prev[id]?._yangilanish } }));
+    setMoshinaMaqotlari((prev) => ({
+      ...prev,
+      [id]: { ...data, _yangilanish: prev[id]?._yangilanish, zakazTugadi: prev[id]?.zakazTugadi === true }
+    }));
+
+  // ZAKAZ ALMASHISHI: bir moshinada smena ichida yangi zakaz boshlandi.
+  // Eski karta "zakaz tugagan" bo'lib ro'yxat oxiriga tushadi (ma'lumoti o'zgarmaydi), yangi karta uning o'rniga
+  // joylashadi va eski kartaning operatori yangi kartaga ko'chadi.
+  const zakazniAlmashtirish = (yangiId: MoshinaId, eskiId: MoshinaId) => {
+    setMoshinalar((prev) => {
+      const qolgan = prev.filter((m) => m.id !== yangiId && m.id !== eskiId);
+      const joy = prev.filter((m) => m.id !== yangiId).findIndex((m) => m.id === eskiId);
+      if (joy < 0) return prev;
+      qolgan.splice(joy, 0, { id: yangiId });
+      return [...qolgan, { id: eskiId }];
+    });
+    setMoshinaMaqotlari((prev) => {
+      const eski = prev[eskiId];
+      const yangi = prev[yangiId];
+      if (!eski || !yangi) return prev;
+      return {
+        ...prev,
+        [eskiId]: { ...eski, zakazTugadi: true },
+        // Karta operatorni o'zi ko'rsatishi uchun yangilanish belgisi o'zgaradi
+        [yangiId]: {
+          ...yangi,
+          operator: eski.operator || '',
+          operatorId: eski.operatorId ?? null,
+          _yangilanish: ++yangilanishRef.current
+        }
+      };
+    });
+  };
+
+  // Xato bilan almashtirilgan bo'lsa: eski zakaz kartasi yana faol bo'ladi
+  const zakazniQaytarish = (id: MoshinaId) =>
+    setMoshinaMaqotlari((prev) => (prev[id] ? { ...prev, [id]: { ...prev[id], zakazTugadi: false } } : prev));
 
   const rejim: RulonlarRejimi = !joriy
     ? 'joriy'
@@ -383,8 +419,15 @@ export function useRulonlar() {
     }
 
     // Raqam bo'yicha solishtiramiz: "12", "MK-12", "mk12" — bitta moshina
-    const borRaqamlar = new Set(Object.values(moshinaMaqotlari).map((m: any) => moshinaRaqami(m.raqam)).filter(Boolean));
+    const borRaqamlar = new Set(
+      Object.values(moshinaMaqotlari as Record<string, { raqam?: string; zakazTugadi?: boolean }>)
+        .filter((m) => m?.zakazTugadi !== true)
+        .map((m) => moshinaRaqami(m.raqam))
+        .filter(Boolean)
+    );
     const yangilar = manbaMoshinalar
+      // Smena ichida tugagan zakazlar ko'chirilmaydi — har moshinaning faol (oxirgi) zakazi ko'chadi
+      .filter((m: { zakazTugadi?: boolean }) => m?.zakazTugadi !== true)
       .filter((m: any) => {
         const n = moshinaRaqami(m.raqam);
         return !n || !borRaqamlar.has(n);
@@ -415,6 +458,7 @@ export function useRulonlar() {
   return {
     moshinalar, sana, setSana, smenaTuri, setSmenaTuri, kontrolchi, setKontrolchi, master, setMaster,
     moshinaMaqotlari, moshinaQoshish, jadvalniOchirish, handleMoshinaDataChange, oldingiSmenadanKochirish,
+    zakazniAlmashtirish, zakazniQaytarish,
     joriy, rejim, smenagaOtish, tugaganniOchish, joriygaQaytish,
     isLoaded 
   };

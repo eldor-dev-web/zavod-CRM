@@ -106,7 +106,8 @@ export async function smenaniSaqlash(
       ip: m.ip,
       lot: m.lot,
       operator: m.operator,
-      operatorId: m.operatorId
+      operatorId: m.operatorId,
+      zakazTugadi: m.zakazTugadi
     };
     const eski = bazadagi.get(m.id);
     const s = serverdagi.get(m.id);
@@ -122,7 +123,7 @@ export async function smenaniSaqlash(
       });
       continue;
     }
-    if (eski.tartib !== i || MOSHINA_MAYDONLARI.some((k) => m[k] !== s[k])) {
+    if (eski.tartib !== i || m.zakazTugadi !== s.zakazTugadi || MOSHINA_MAYDONLARI.some((k) => m[k] !== s[k])) {
       await tx.moshina.update({ where: { id: m.id }, data: { ...maydonlar, tartib: i } });
     }
     if (!rulonlarTeng(m.rulonlar, s.rulonlar)) {

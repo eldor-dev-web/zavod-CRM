@@ -76,7 +76,12 @@ function OperatorMaydoni({ qiymat, ozgartirish, tanlash, royxat, ochiq, yuklash,
   );
 }
 
-export default function ApparatCard({ id, onDataChange, initialData, readOnly, joriySana, rol, isLoaded = true, raqamTakror = false, onOchirish }: any) {
+export default function ApparatCard({
+  id, onDataChange, initialData, readOnly, joriySana, rol, isLoaded = true, raqamTakror = false, onOchirish,
+  zakazTugadi = false, // smena ichida zakaz almashgan: bu eski zakaz kartasi
+  onRaqamKiritildi, // raqam yozib bo'lingach (maydondan chiqqanda) — sahifa takrorni tekshiradi
+  onZakazQaytarish // eski zakazni yana faol qilish
+}: any) {
   const [rulonlar, setRulonlar] = useState(
     initialData?.rulonlar?.length > 0 
       ? initialData.rulonlar 
@@ -108,6 +113,7 @@ export default function ApparatCard({ id, onDataChange, initialData, readOnly, j
   const [qidiruv, setQidiruv] = useState(info.operator || '');
   const [menyuOchiq, setMenyuOchiq] = useState(false);
   const menyuRef = useRef<HTMLDivElement>(null);
+  const raqamBoshi = useRef(''); // maydonga kirgandagi raqam (o'zgargandagina tekshiriladi)
 
   // Bazadan yoki localStorage'dan ma'lumot kelganda kartani yangilash
   useEffect(() => {
@@ -241,6 +247,15 @@ export default function ApparatCard({ id, onDataChange, initialData, readOnly, j
           const raqam = e.target.value.replace(/\D/g, '').replace(/^0+/, '').slice(0, 3);
           setInfo({ ...info, raqam: raqam ? `${MOSHINA_PREFIKSI}${raqam}` : '' });
         }}
+        onFocus={() => {
+          raqamBoshi.current = info.raqam;
+        }}
+        onBlur={() => {
+          if (info.raqam && info.raqam !== raqamBoshi.current) onRaqamKiritildi?.(info.raqam);
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Enter') (e.target as HTMLInputElement).blur();
+        }}
         placeholder="?"
         aria-label="Moshina raqami"
         className={`w-12 bg-transparent p-0 outline-none font-bold placeholder:text-matn-3 disabled:text-matn ${katta ? 'text-2xl' : 'text-xl'} ${raqamQizil ? 'text-xato' : 'text-matn'}`}
@@ -249,8 +264,9 @@ export default function ApparatCard({ id, onDataChange, initialData, readOnly, j
   );
   const raqamIzohi = raqamXato ? `1–${moshinaSoni} oralig'ida` : raqamTakror ? 'Takrorlandi' : '';
 
-  // ⋯ menyusi (o'chirish)
-  const menyu = onOchirish && infoOchiq && (
+  // ⋯ menyusi (zakazni qaytarish, o'chirish)
+  const qaytarishBor = zakazTugadi && !!onZakazQaytarish;
+  const menyu = infoOchiq && (onOchirish || qaytarishBor) && (
     <div className="relative" ref={menyuRef}>
       <button
         type="button"
@@ -266,17 +282,32 @@ export default function ApparatCard({ id, onDataChange, initialData, readOnly, j
       </button>
       {menyuOchiq && (
         <div className="absolute right-0 top-full mt-1 z-40 min-w-[180px] bg-sirt border border-chiziq rounded-boshqaruv shadow-xl py-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMenyuOchiq(false);
-              onOchirish();
-            }}
-            className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-xato hover:bg-xato-och"
-          >
-            <Ikonka nom="ochirish" className="w-4 h-4" />
-            Moshinani o&apos;chirish
-          </button>
+          {qaytarishBor && (
+            <button
+              type="button"
+              onClick={() => {
+                setMenyuOchiq(false);
+                onZakazQaytarish();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-matn hover:bg-sirt-2"
+            >
+              <Ikonka nom="yangilash" className="w-4 h-4 text-matn-3" />
+              Zakazni qaytarish
+            </button>
+          )}
+          {onOchirish && (
+            <button
+              type="button"
+              onClick={() => {
+                setMenyuOchiq(false);
+                onOchirish();
+              }}
+              className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-xato hover:bg-xato-och"
+            >
+              <Ikonka nom="ochirish" className="w-4 h-4" />
+              Moshinani o&apos;chirish
+            </button>
+          )}
         </div>
       )}
     </div>
@@ -300,6 +331,12 @@ export default function ApparatCard({ id, onDataChange, initialData, readOnly, j
 
   return (
     <div className="w-full">
+      {zakazTugadi && (
+        <div className="flex items-center gap-1.5 px-3 md:px-4 pt-2.5 text-[11px] font-bold uppercase tracking-wide text-matn-3">
+          <Ikonka nom="tasdiq" className="w-3.5 h-3.5" />
+          Zakaz tugagan
+        </div>
+      )}
       {/* SARLAVHA: MK raqami + Talimoti (keng joyda) + jami */}
       <div className={`flex items-center gap-2 px-3 md:px-4 pt-3 ${raqamQizil ? 'bg-xato-och' : ''}`}>
         <div className="shrink-0">

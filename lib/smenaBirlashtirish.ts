@@ -6,6 +6,7 @@
 //  - Moshina ma'lumoti (raqam, talimoti, brend, IP, lot, operator) — har bir maydon alohida.
 //  - Rulonlar (kg, nuqsonlar) — har bir moshina bo'yicha bitta butun ro'yxat.
 //  - Master va kontrolchi ismlari — alohida.
+//  - "Zakaz tugagan" belgisi — alohida; moshinalar tartibi — qurilma tartibni o'zgartirgan bo'lsagina qurilmaniki.
 // Ikki qurilma AYNAN bitta joyni o'zgartirsa — oxirgi saqlagan qurilmaniki qoladi.
 // ============================================================
 
@@ -21,6 +22,7 @@ export type SmenaMoshina = {
   lot: string;
   operator: string;
   operatorId: string;
+  zakazTugadi: boolean; // smena ichida zakaz almashgan: eski zakaz kartasi
   rulonlar: SmenaRulon[];
 };
 export type SmenaHolati = { kontrolchi: string; master: string; moshinalar: SmenaMoshina[] };
@@ -59,6 +61,7 @@ export function moshinaniTozalash(m: any): Omit<SmenaMoshina, 'id'> {
     lot: matn(m?.lot),
     operator: matn(m?.operator),
     operatorId: m?.operatorId ? String(m.operatorId) : '',
+    zakazTugadi: m?.zakazTugadi === true,
     rulonlar
   };
 }
@@ -82,18 +85,32 @@ export function smenaHolati(d: any): SmenaHolati {
 export const rulonlarTeng = (a: SmenaRulon[], b: SmenaRulon[]) => JSON.stringify(a) === JSON.stringify(b);
 
 export function moshinaTeng(a: SmenaMoshina, b: SmenaMoshina): boolean {
-  return MOSHINA_MAYDONLARI.every((k) => a[k] === b[k]) && rulonlarTeng(a.rulonlar, b.rulonlar);
+  return (
+    MOSHINA_MAYDONLARI.every((k) => a[k] === b[k]) && a.zakazTugadi === b.zakazTugadi && rulonlarTeng(a.rulonlar, b.rulonlar)
+  );
 }
 
 // Qurilma o'zgartirgan bo'lsa (mijoz ≠ asos) — qurilmaniki, aks holda — bazadagi
 const tanla = <T,>(mijoz: T, asos: T, server: T): T => (mijoz !== asos ? mijoz : server);
 
+// Qurilma moshinalar tartibini o'zgartirganmi: ikkalasida ham bor moshinalarning ketma-ketligi asosdagidan farq qiladimi
+function tartibOzgardimi(mijoz: SmenaHolati, asos: SmenaHolati): boolean {
+  const asosda = new Set(asos.moshinalar.map((m) => m.id));
+  const mijozda = new Set(mijoz.moshinalar.map((m) => m.id));
+  const m = mijoz.moshinalar.map((x) => x.id).filter((id) => asosda.has(id));
+  const a = asos.moshinalar.map((x) => x.id).filter((id) => mijozda.has(id));
+  return m.join('|') !== a.join('|');
+}
+
 // server — bazadagi hozirgi holat; mijoz — qurilma yuborgan holat; asos — qurilma oxirgi ko'rgan holat
-// (bilinmasa — BOSH_SMENA). Natijadagi moshinalar tartibi: qurilmadagi tartib, keyin faqat bazada borlari.
+// (bilinmasa — BOSH_SMENA).
+// Tartib: qurilma tartibni o'zgartirgan bo'lsa (masalan, zakaz almashib eski karta pastga tushgan) — qurilmadagi tartib,
+// keyin faqat bazada borlari. O'zgartirmagan bo'lsa — bazadagi tartib, qurilma yangi qo'shganlari esa qurilmadagi
+// joyiga (oldidagi moshinadan keyin) qo'yiladi. Shunda eski tartibdagi qurilma saqlasa ham tartib orqaga qaytmaydi.
 export function smenaniBirlashtirish(server: SmenaHolati, mijoz: SmenaHolati, asos: SmenaHolati): SmenaHolati {
   const bazada = new Map(server.moshinalar.map((m) => [m.id, m]));
   const asosda = new Map(asos.moshinalar.map((m) => [m.id, m]));
-  const natija: SmenaMoshina[] = [];
+  let natija: SmenaMoshina[] = [];
   const mijozda = new Set<string>();
 
   for (const m of mijoz.moshinalar) {
@@ -116,6 +133,7 @@ export function smenaniBirlashtirish(server: SmenaHolati, mijoz: SmenaHolati, as
     }
     const birlashgan: SmenaMoshina = { ...s };
     for (const k of MOSHINA_MAYDONLARI) birlashgan[k] = tanla(m[k], a[k], s[k]);
+    birlashgan.zakazTugadi = tanla(m.zakazTugadi, a.zakazTugadi, s.zakazTugadi);
     birlashgan.rulonlar = rulonlarTeng(m.rulonlar, a.rulonlar) ? s.rulonlar : m.rulonlar;
     natija.push(birlashgan);
   }
@@ -128,6 +146,18 @@ export function smenaniBirlashtirish(server: SmenaHolati, mijoz: SmenaHolati, as
     // Boshqa qurilma qo'shgan yoki o'chirilgan moshinaga boshqa qurilma yozgan bo'lsa — qoladi.
     if (a && moshinaTeng(s, a)) continue;
     natija.push(s);
+  }
+
+  if (!tartibOzgardimi(mijoz, asos)) {
+    const natijada = new Map(natija.map((m) => [m.id, m]));
+    const tartib = server.moshinalar.map((m) => m.id).filter((id) => natijada.has(id));
+    let oldingi: string | null = null;
+    for (const m of mijoz.moshinalar) {
+      if (!natijada.has(m.id)) continue;
+      if (!bazada.has(m.id) && !tartib.includes(m.id)) tartib.splice(oldingi ? tartib.indexOf(oldingi) + 1 : 0, 0, m.id);
+      oldingi = m.id;
+    }
+    natija = tartib.map((id) => natijada.get(id)!);
   }
 
   return {

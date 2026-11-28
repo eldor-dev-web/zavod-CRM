@@ -35,6 +35,7 @@ model Moshina {
   operator   String?
   operatorId String?
   tartib     Int      @default(0) // ekrandagi o'rni (moshina ID'si doimiy, shuning uchun tartib alohida saqlanadi)
+  zakazTugadi Boolean @default(false) // smena ichida zakaz almashgan: bu eski zakaz kartasi (ro'yxat oxirida turadi)
   rulonlar   Rulon[]  // Bitta moshinada bir nechta rulon chiqadi
 
   @@index([smenaId]) // smenaning moshinalarini butun jadvalni o'qimasdan topish uchun
