@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { birXilSmena, hozirgiSmena, oldingiSmena, smenaQisqa, tahrirlashMumkinmi, type SmenaNuqtasi } from '@/lib/smena';
-import { hisobotIdsi, navbatdami, smenaIdsi, smenaMahalliyKaliti, yuborishYokiNavbat } from '@/lib/sinxron';
-import { NUQSON_TURLARI } from '@/lib/arxiv';
+import { hisobotIdsi, navbatdami, smenaAsosiniOl, smenaAsosiniYoz, smenaIdsi, smenaMahalliyKaliti, yuborishYokiNavbat } from '@/lib/sinxron';
+import { BOSH_SMENA, moshinaniTozalash, yangiMoshinaId } from '@/lib/smenaBirlashtirish';
 import { moshinaNomi, moshinaRaqami } from '@/lib/moshina';
 
 const JORIY_MAHALLIY = '_zavod_joriy'; // internet bo'lmaganda: shu qurilmadagi oxirgi ma'lum joriy smena (sinxronlanmaydi)
@@ -9,34 +9,7 @@ const JORIY_TEKSHIRISH_MS = 20 * 1000; // boshqa qurilma smenani almashtirdimi �
 
 export type RulonlarRejimi = 'joriy' | 'tugagan' | 'arxiv';
 
-// --- Smena ma'lumotini solishtirish uchun bir xil ko'rinishga keltirish ---
-// (bo'sh rulonlar olib tashlanadi, raqamlar bir xil yoziladi). Shu orqali "haqiqatan o'zgardimi" aniqlanadi.
-function kgTozalash(kg: unknown): string {
-  const t = String(kg ?? '').trim().replace(',', '.');
-  if (t === '') return '';
-  const n = parseFloat(t);
-  return Number.isFinite(n) ? String(n) : t;
-}
-
-export function moshinaniTozalash(m: any) {
-  const rulonlar = (Array.isArray(m?.rulonlar) ? m.rulonlar : [])
-    .map((r: any) => ({
-      kg: kgTozalash(r?.kg),
-      vaqt: String(r?.vaqt ?? ''),
-      nuqsonlar: Object.fromEntries(NUQSON_TURLARI.map((n) => [n, String(r?.nuqsonlar?.[n] ?? '').trim()]))
-    }))
-    .filter((r: any) => r.kg !== '' || Object.values(r.nuqsonlar).some((v) => v !== ''));
-  return {
-    raqam: String(m?.raqam ?? ''),
-    talimoti: String(m?.talimoti ?? ''),
-    brend: String(m?.brend ?? ''),
-    ip: String(m?.ip ?? ''),
-    lot: String(m?.lot ?? ''),
-    operator: String(m?.operator ?? ''),
-    operatorId: m?.operatorId ? String(m.operatorId) : '',
-    rulonlar
-  };
-}
+// Smena ma'lumotini solishtirish uchun bir xil ko'rinishga keltirish: lib/smenaBirlashtirish.ts (server ham ishlatadi)
 
 type MoshinaId = number | string;
 
@@ -73,6 +46,7 @@ export function useRulonlar() {
   const yuklanganVaqtRef = useRef(0);
   const kutayotganYuborishRef = useRef<null | (() => Promise<unknown>)>(null);
   const oldingiSmenaRef = useRef<{ sana: string; smena: string } | null>(null);
+  const yangilanishRef = useRef(0); // bazadan yangi ma'lumot kelganda kartalar o'zini yangilashi uchun belgi
 
   // JORIY SMENA: bazada saqlanadi, hamma qurilmalar shu smenada ochadi.
   // Master "tugagan smena"ni ochsa — bu faqat o'z ekranida, joriy smena va boshqa qurilmalar o'zgarmaydi.
@@ -145,11 +119,12 @@ export function useRulonlar() {
     const royxat: any[] = Array.isArray(d?.moshinalar) ? d.moshinalar : Object.values(d?.moshinalar || {});
     const idlar: { id: MoshinaId }[] = [];
     const maqotlar: Record<string, any> = {};
-    const bosh = Date.now();
-    royxat.forEach((m, i) => {
-      const id: MoshinaId = m?.id ?? bosh + i;
+    // Moshina ID'si doimiy (barcha qurilmalarda bir xil), shuning uchun karta o'zini shu belgi o'zgarganda yangilaydi
+    const belgi = ++yangilanishRef.current;
+    royxat.forEach((m) => {
+      const id: MoshinaId = m?.id ?? yangiMoshinaId();
       idlar.push({ id });
-      maqotlar[id] = { ...m, id };
+      maqotlar[id] = { ...m, id, _yangilanish: belgi };
     });
     setKontrolchi(d?.kontrolchi || '');
     setMaster(d?.master || '');
@@ -206,7 +181,13 @@ export function useRulonlar() {
         const res = await fetch(`/api/smena?sana=${sana}&smena=${encodeURIComponent(smenaTuri)}&t=${Date.now()}`, { cache: 'no-store' });
         if (bekor || !res.ok) return;
         const bazadagi = (await res.json())?.smena;
-        if (bekor || !bazadagi) return;
+        if (bekor) return;
+        if (!bazadagi) {
+          // Bazada bu smena hali yo'q — "bo'sh smenani ko'rdik". Shunda smena boshida ikki qurilma bir vaqtda
+          // yozsa ham birinchisi qo'shgan moshinalarni ikkinchisi o'chirib yubormaydi.
+          if (!smenaAsosiniOl(sana, smenaTuri)) smenaAsosiniYoz(sana, smenaTuri, BOSH_SMENA);
+          return;
+        }
 
         // Bazadagi nusxani faqat quyidagi hollarda qo'yamiz:
         // - bu smenaning yuborilmagan (navbatdagi) o'zgarishi yo'q
@@ -215,9 +196,10 @@ export function useRulonlar() {
         if (oxirgiTahrirRef.current > yuklanganVaqtRef.current) return;
 
         malumotniQollash(bazadagi, kalit);
+        smenaAsosiniYoz(sana, smenaTuri, bazadagi); // shu holatni ko'rdik — keyingi saqlash shunga nisbatan
         localStorage.setItem(
           mahalliyKalit,
-          JSON.stringify({ sana, smena: smenaTuri, kontrolchi: bazadagi.kontrolchi, master: bazadagi.master, moshinalar: bazadagi.moshinalar })
+          JSON.stringify({ v: 2, sana, smena: smenaTuri, kontrolchi: bazadagi.kontrolchi, master: bazadagi.master, moshinalar: bazadagi.moshinalar })
         );
       } catch (e) {
         console.error('Smenani bazadan o\'qib bo\'lmadi:', e);
@@ -243,6 +225,7 @@ export function useRulonlar() {
 
     oxirgiTahrirRef.current = Date.now();
     const payload = {
+      v: 2, // yangi versiya: server birlashtirib yozadi (lib/smenaBirlashtirish.ts)
       sana,
       smena: smenaTuri,
       kontrolchi,
@@ -296,9 +279,10 @@ export function useRulonlar() {
         const royxat = Array.isArray(bazadagi.moshinalar) ? bazadagi.moshinalar : [];
         if (suratOlish(bazadagi.kontrolchi, bazadagi.master, royxat) === suratRef.current) return;
         malumotniQollash(bazadagi, kalit);
+        smenaAsosiniYoz(sana, smenaTuri, { ...bazadagi, moshinalar: royxat });
         localStorage.setItem(
           smenaMahalliyKaliti(sana, smenaTuri),
-          JSON.stringify({ sana, smena: smenaTuri, kontrolchi: bazadagi.kontrolchi, master: bazadagi.master, moshinalar: royxat })
+          JSON.stringify({ v: 2, sana, smena: smenaTuri, kontrolchi: bazadagi.kontrolchi, master: bazadagi.master, moshinalar: royxat })
         );
       } catch {}
     }, YANGILASH_MS);
@@ -308,7 +292,7 @@ export function useRulonlar() {
   // 5. Braklar endi smenalardan serverda hisoblanadi (lib/braklarServer.ts) — bu yerda alohida jadvalga yozilmaydi
 
   const moshinaQoshish = () => {
-    const newId = Date.now();
+    const newId = yangiMoshinaId();
     setMoshinalar(prev => [...prev, { id: newId }]);
     setMoshinaMaqotlari(prev => ({
       ...prev,
@@ -322,7 +306,9 @@ export function useRulonlar() {
     setMoshinaMaqotlari(prev => { const yangi = { ...prev }; delete yangi[idToRemove]; return yangi; });
   };
 
-  const handleMoshinaDataChange = (id: MoshinaId, data: any) => setMoshinaMaqotlari(prev => ({ ...prev, [id]: data }));
+  // Karta o'zgarishi (yangilanish belgisi saqlanadi — aks holda karta o'zini qayta o'rnatib yuboradi)
+  const handleMoshinaDataChange = (id: MoshinaId, data: any) =>
+    setMoshinaMaqotlari((prev) => ({ ...prev, [id]: { ...data, _yangilanish: prev[id]?._yangilanish } }));
 
   const rejim: RulonlarRejimi = !joriy
     ? 'joriy'
@@ -398,14 +384,13 @@ export function useRulonlar() {
 
     // Raqam bo'yicha solishtiramiz: "12", "MK-12", "mk12" — bitta moshina
     const borRaqamlar = new Set(Object.values(moshinaMaqotlari).map((m: any) => moshinaRaqami(m.raqam)).filter(Boolean));
-    const boshId = Date.now();
     const yangilar = manbaMoshinalar
       .filter((m: any) => {
         const n = moshinaRaqami(m.raqam);
         return !n || !borRaqamlar.has(n);
       })
-      .map((m: any, i: number) => ({
-        id: boshId + i,
+      .map((m: any) => ({
+        id: yangiMoshinaId(),
         raqam: moshinaRaqami(m.raqam) ? moshinaNomi(moshinaRaqami(m.raqam)!) : '',
         talimoti: m.talimoti || '',
         brend: m.brend || '',

@@ -34,6 +34,7 @@ model Moshina {
   lot        String?
   operator   String?
   operatorId String?
+  tartib     Int      @default(0) // ekrandagi o'rni (moshina ID'si doimiy, shuning uchun tartib alohida saqlanadi)
   rulonlar   Rulon[]  // Bitta moshinada bir nechta rulon chiqadi
 
   @@index([smenaId]) // smenaning moshinalarini butun jadvalni o'qimasdan topish uchun

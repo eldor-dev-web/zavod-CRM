@@ -129,12 +129,14 @@ export default function ApparatCard({ id, onDataChange, initialData, readOnly, j
           ? [...initialData.rulonlar, { id: initialData.rulonlar.length + 1, kg: '', nuqsonlar: {}, vaqt: '' }]
           : initialData.rulonlar;
         setRulonlar(yangiRulonlar);
+      } else {
+        setRulonlar([{ id: 1, kg: '', nuqsonlar: {}, vaqt: '' }]);
       }
     }
-    // Faqat moshina ID si o'zgarganda (boshqa smena yoki boshqa qurilmadan yangi ma'lumot — server har saqlashda
-    // yangi ID beradi). Har yozilgan harfda emas, aks holda foydalanuvchi yozayotgan narsa ustidan yozilib ketadi.
+    // Faqat bazadan (yoki shu qurilma xotirasidan) yangi ma'lumot kelganda: boshqa moshina yoki "_yangilanish" belgisi
+    // o'zgarganda. Har yozilgan harfda emas, aks holda foydalanuvchi yozayotgan narsa ustidan yozilib ketadi.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [initialData?.id]);
+  }, [initialData?.id, initialData?._yangilanish]);
 
   // Ma'lumot o'zgarganda tepaga (useRulonlar ga) uzatish
   useEffect(() => {

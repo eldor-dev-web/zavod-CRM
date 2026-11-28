@@ -8,6 +8,7 @@
 
 import { sanagaKunQoshish, toshkentSana } from '@/lib/sana';
 import { birlashtir, type Ziddiyat } from '@/lib/birlashtirish';
+import { smenaHolati, type SmenaHolati } from '@/lib/smenaBirlashtirish';
 
 const NAVBAT_KALITI = '_zavod_navbat';
 const KOCHISH_BELGISI = '_zavod_navbat_v1';
@@ -35,6 +36,39 @@ export const smenaIdsi = (sana: string, smena: string) => `s:${sana}|${smena}`;
 // Smena hisoboti (PDF -> Telegram kanal) so'rovi ham navbat orqali: internet bo'lmasa keyin yuboriladi
 export const hisobotIdsi = (sana: string, smena: string) => `h:${sana}|${smena}`;
 export const smenaMahalliyKaliti = (sana: string, smena: string) => `zavod_smena_${sana}_${smena}`;
+
+// Smena "asosi": shu qurilma bu smenani bazadan oxirgi marta ko'rgan (yoki muvaffaqiyatli saqlagan) holati.
+// Har saqlashda serverga yuboriladi — server shu orqali qurilma nimani o'zgartirganini biladi va boshqa
+// qurilmalarning yozuvlari ustidan yozmaydi (lib/smenaBirlashtirish.ts). Faqat shu qurilmada turadi.
+const SMENA_ASOS_PREFIKSI = '_zavod_smena_asos__';
+const smenaAsosKaliti = (sana: string, smena: string) => `${SMENA_ASOS_PREFIKSI}${sana}_${smena}`;
+
+export function smenaAsosiniOl(sana: string, smena: string): SmenaHolati | null {
+  try {
+    const a = JSON.parse(localStorage.getItem(smenaAsosKaliti(sana, smena)) || 'null');
+    return a && typeof a === 'object' ? smenaHolati(a) : null;
+  } catch {
+    return null;
+  }
+}
+
+export function smenaAsosiniYoz(sana: string, smena: string, holat: unknown) {
+  try {
+    yozish(smenaAsosKaliti(sana, smena), JSON.stringify(smenaHolati(holat)));
+  } catch {}
+}
+
+// Bitta smenaning saqlashlari shu qurilmada ketma-ket ketadi (oldingisi tugamaguncha keyingisi yuborilmaydi)
+const smenaZanjiri = new Map<string, Promise<unknown>>();
+function ketmaKet<T>(id: string, ish: () => Promise<T>): Promise<T> {
+  const oldingi = smenaZanjiri.get(id) ?? Promise.resolve();
+  const joriy = oldingi.catch(() => {}).then(ish);
+  smenaZanjiri.set(id, joriy);
+  joriy.finally(() => {
+    if (smenaZanjiri.get(id) === joriy) smenaZanjiri.delete(id);
+  }).catch(() => {});
+  return joriy;
+}
 
 // --- Holat (ekrandagi belgi uchun) ---
 export type SinxronHolati = { kutmoqda: number; yuborilmoqda: boolean; ulanmagan: boolean; navbatBoshi: number | null };
@@ -397,17 +431,22 @@ async function idniYuborish(id: string): Promise<Natija> {
   if (id.startsWith('x:')) return xotiraniYuborish(id.slice(2));
   if (id.startsWith('s:')) {
     const [sana, smena] = id.slice(2).split('|');
-    const matn = localStorage.getItem(smenaMahalliyKaliti(sana, smena));
-    if (!matn) return 'ok';
-    let malumot: any;
-    try {
-      malumot = JSON.parse(matn);
-    } catch {
-      return 'rad';
-    }
-    const { natija, status } = await postBatafsil('/api/smena', malumot);
-    if (natija === 'rad' && status === 403) arxivRadEtdi(sana, smena, malumot);
-    return natija;
+    return ketmaKet(id, async (): Promise<Natija> => {
+      // Navbat kelganda eng oxirgi holat o'qiladi
+      const matn = localStorage.getItem(smenaMahalliyKaliti(sana, smena));
+      if (!matn) return 'ok';
+      let malumot: any;
+      try {
+        malumot = JSON.parse(matn);
+      } catch {
+        return 'rad';
+      }
+      const { natija, status } = await postBatafsil('/api/smena', { ...malumot, asos: smenaAsosiniOl(sana, smena) });
+      // Asos faqat muvaffaqiyatli saqlangandan keyin yangilanadi (internet uzilsa — eski asos bilan qayta yuboriladi)
+      if (natija === 'ok') smenaAsosiniYoz(sana, smena, malumot);
+      if (natija === 'rad' && status === 403) arxivRadEtdi(sana, smena, malumot);
+      return natija;
+    });
   }
   if (id === DAVOMAT_IDSI) return davomatniYuborish();
   if (id.startsWith('h:')) {
@@ -515,6 +554,8 @@ export function eskiNusxalarniTozalash(kunlar = 45) {
     const k = localStorage.key(i);
     const m = k?.match(/^zavod_smena_(\d{4}-\d{2}-\d{2})_(.+)$/);
     if (k && m && m[1] < chegara && !kutmoqda.includes(smenaIdsi(m[1], m[2]))) ochiriladi.push(k);
+    const a = k?.match(/^_zavod_smena_asos__(\d{4}-\d{2}-\d{2})_(.+)$/);
+    if (k && a && a[1] < chegara && !kutmoqda.includes(smenaIdsi(a[1], a[2]))) ochiriladi.push(k);
   }
   ochiriladi.forEach((k) => localStorage.removeItem(k));
 }
