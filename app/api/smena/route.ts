@@ -52,30 +52,32 @@ export async function POST(request: NextRequest) {
       }
     }));
 
-    const mavjudSmena = await prisma.smena.findFirst({
-      where: { sana: sana, smenaTuri: smena }
-    });
-
-    let natija;
-    if (mavjudSmena) {
-      natija = await prisma.smena.update({
-        where: { id: mavjudSmena.id },
-        data: {
+    // Bitta so'rovda: bor bo'lsa yangilanadi, yo'q bo'lsa yaratiladi (bazada sana + smena bo'yicha bitta yozuv qoidasi bor).
+    // Ikki qurilma bir vaqtda birinchi marta saqlasa, ikkinchisi "allaqachon bor" xatosini oladi — u holda qayta urinadi
+    // va endi yangilash yo'li bilan ketadi.
+    const saqlash = () =>
+      prisma.smena.upsert({
+        where: { sana_smenaTuri: { sana, smenaTuri: smena } },
+        update: {
           kontrolchi: kontrolchi || '',
           master: master || '',
           moshinalar: { deleteMany: {}, create: prismaMoshinalar }
-        }
-      });
-    } else {
-      natija = await prisma.smena.create({
-        data: {
-          sana: sana,
+        },
+        create: {
+          sana,
           smenaTuri: smena,
           kontrolchi: kontrolchi || '',
           master: master || '',
           moshinalar: { create: prismaMoshinalar }
         }
       });
+
+    let natija;
+    try {
+      natija = await saqlash();
+    } catch (e) {
+      if ((e as { code?: string })?.code !== 'P2002') throw e;
+      natija = await saqlash();
     }
     return NextResponse.json(natija, { status: 200 });
   } catch (error) {
@@ -94,8 +96,8 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ error: "Sana va smena tanlanmagan" }, { status: 400 });
     }
 
-    const topilganSmena = await prisma.smena.findFirst({
-      where: { sana: sana, smenaTuri: smena },
+    const topilganSmena = await prisma.smena.findUnique({
+      where: { sana_smenaTuri: { sana, smenaTuri: smena } },
       include: {
         moshinalar: { 
           include: {

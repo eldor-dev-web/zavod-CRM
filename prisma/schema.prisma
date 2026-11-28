@@ -16,6 +16,10 @@ model Smena {
   master     String
   moshinalar Moshina[] // Bitta smenada bir nechta moshina bo'ladi
   createdAt  DateTime  @default(now())
+
+  // Bir sana + smena turi = bitta yozuv (ikki qurilma bir vaqtda saqlasa ham ikkinchi nusxa paydo bo'lmaydi).
+  // Bu qoida sana bo'yicha qidiruv uchun indeks vazifasini ham bajaradi.
+  @@unique([sana, smenaTuri])
 }
 
 // 2. MOSHINA (ApparatCard ma'lumotlari)
@@ -31,6 +35,8 @@ model Moshina {
   operator   String?
   operatorId String?
   rulonlar   Rulon[]  // Bitta moshinada bir nechta rulon chiqadi
+
+  @@index([smenaId]) // smenaning moshinalarini butun jadvalni o'qimasdan topish uchun
 }
 
 // 3. RULON (Sifat nazorati va KG)
@@ -48,6 +54,8 @@ model Rulon {
   ignaSiniq   String?
   yogIzi      String?
   kumas       String?
+
+  @@index([moshinaId]) // moshinaning rulonlarini butun jadvalni o'qimasdan topish uchun
 }
 
 // 4. UNIVERSAL BAZA XOTIRASI (Ishchilar, Davomat, Braklar, Notes va Sozlamalar uchun)
@@ -55,4 +63,6 @@ model TizimXotira {
   kalit     String   @id // Masalan: "zavod_ishchilar", "zavod_eslatmalar_2026-11"
   qiymat    Json     // Ichidagi barcha ma'lumotlar (JSON formatda)
   updatedAt DateTime @updatedAt
+
+  @@index([updatedAt]) // har 45 soniyadagi "nima o'zgardi?" tekshiruvi uchun
 }

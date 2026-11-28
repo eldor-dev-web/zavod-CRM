@@ -28,7 +28,7 @@ async function oyIshchilari(oy: string): Promise<Ishchi[]> {
 export async function oyBraklari(oy: string): Promise<BraklarNatijasi> {
   const [smenalar, eski] = await Promise.all([
     prisma.smena.findMany({
-      where: { sana: { startsWith: oy } },
+      where: { sana: { gte: `${oy}-01`, lte: `${oy}-31` } }, // oraliq ko'rinishida — sana indeksidan foydalanadi
       include: { moshinalar: { include: { rulonlar: true } } }
     }),
     xotira<BrakJadvali>(KALIT.brakJadvali(oy), {})
