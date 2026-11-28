@@ -79,7 +79,7 @@ function OperatorMaydoni({ qiymat, ozgartirish, tanlash, royxat, ochiq, yuklash,
 export default function ApparatCard({
   id, onDataChange, initialData, readOnly, joriySana, rol, isLoaded = true, raqamTakror = false, onOchirish,
   zakazTugadi = false, // smena ichida zakaz almashgan: bu eski zakaz kartasi
-  onRaqamKiritildi, // raqam yozib bo'lingach (maydondan chiqqanda) — sahifa takrorni tekshiradi
+  onRaqamKiritildi, // raqam yozib bo'lingach (maydondan chiqqanda) — sahifa takrorni tekshiradi; false = raqam qaytarilsin
   onZakazQaytarish // eski zakazni yana faol qilish
 }: any) {
   const [rulonlar, setRulonlar] = useState(
@@ -114,6 +114,7 @@ export default function ApparatCard({
   const [menyuOchiq, setMenyuOchiq] = useState(false);
   const menyuRef = useRef<HTMLDivElement>(null);
   const raqamBoshi = useRef(''); // maydonga kirgandagi raqam (o'zgargandagina tekshiriladi)
+  const raqamRef = useRef<HTMLInputElement>(null);
 
   // Bazadan yoki localStorage'dan ma'lumot kelganda kartani yangilash
   useEffect(() => {
@@ -239,6 +240,7 @@ export default function ApparatCard({
     <label className="flex items-baseline cursor-text">
       <span className={`font-bold text-matn-3 ${katta ? 'text-lg' : 'text-base'}`}>{MOSHINA_PREFIKSI}</span>
       <input
+        ref={raqamRef}
         type="text"
         inputMode="numeric"
         disabled={!infoOchiq}
@@ -250,8 +252,16 @@ export default function ApparatCard({
         onFocus={() => {
           raqamBoshi.current = info.raqam;
         }}
-        onBlur={() => {
-          if (info.raqam && info.raqam !== raqamBoshi.current) onRaqamKiritildi?.(info.raqam);
+        onBlur={async () => {
+          const boshi = raqamBoshi.current;
+          const yangi = info.raqam;
+          if (!yangi || yangi === boshi || !onRaqamKiritildi) return;
+          // Smenada shu raqamli faol karta bor bo'lsa sahifa so'raydi: zakaz almashdimi yoki raqam xatomi.
+          // "Raqamni o'zgartirish" — raqam oldingi holatiga qaytadi (yangi kartada bo'sh) va kursor shu maydonga qaytadi.
+          const qoldirish = await onRaqamKiritildi(yangi);
+          if (qoldirish !== false) return;
+          setInfo((oldingi) => (oldingi.raqam === yangi ? { ...oldingi, raqam: boshi } : oldingi));
+          setTimeout(() => raqamRef.current?.focus(), 60);
         }}
         onKeyDown={(e) => {
           if (e.key === 'Enter') (e.target as HTMLInputElement).blur();

@@ -164,23 +164,26 @@ export default function RulonlarSahifasi() {
   // Ekrandagi tartib: faol kartalar o'z tartibida, tugagan zakazlar har doim eng pastda
   const korinadiganMoshinalar = [...moshinalar.filter((m) => !tugaganmi(m.id)), ...moshinalar.filter((m) => tugaganmi(m.id))];
 
-  // Kartaga raqam yozib bo'lindi: shu raqamli faol karta bor bo'lsa — "zakaz almashtirilsinmi?"
-  const raqamKiritildi = async (id: KartaId, raqam: string) => {
+  // Kartaga raqam yozib bo'lindi (master boshqa katakka o'tdi). Shu raqamli faol karta bor bo'lsa — so'raymiz:
+  //  - "Ha, zakaz almashdi": eski karta pastga ("Tugagan zakazlar"), yangisi uning o'rnida, operator ko'chadi;
+  //  - "Raqamni o'zgartirish" (yoki oyna yopildi): eski karta joyida qoladi, kartadagi raqam qaytariladi (false).
+  const raqamKiritildi = async (id: KartaId, raqam: string): Promise<boolean> => {
     const n = moshinaRaqami(raqam);
-    if (!n || tugaganmi(id)) return;
+    if (!n || tugaganmi(id)) return true;
     const eski = moshinalar.find((m) => m.id !== id && !tugaganmi(m.id) && moshinaRaqami(moshinaMaqotlari[m.id]?.raqam) === n);
-    if (!eski) return;
+    if (!eski) return true;
     const nomi = moshinaNomi(n);
     const ha = await tasdiqla({
       ikonka: 'almashtirish',
-      sarlavha: `${nomi} moshinada zakaz almashtirilsinmi?`,
-      matn: "Eski zakaz kartasi ro'yxat oxiriga tushadi, ma'lumotlari saqlanib qoladi. Operator yangi kartaga ko'chadi.",
-      tasdiqMatni: 'Ha, almashtirish',
-      bekorMatni: "Yo'q"
+      sarlavha: `${nomi} smenada allaqachon bor`,
+      matn: "Bu moshinada zakaz almashdimi yoki raqam xato yozildimi? Zakaz almashgan bo'lsa — eski karta ro'yxat oxiriga tushadi, ma'lumotlari saqlanadi, operator yangi kartaga ko'chadi.",
+      tasdiqMatni: 'Ha, zakaz almashdi',
+      bekorMatni: "Raqamni o'zgartirish"
     });
-    if (!ha) return;
+    if (!ha) return false;
     zakazniAlmashtirish(id, eski.id);
     xabarBer(`${nomi}: yangi zakaz boshlandi`);
+    return true;
   };
   const oldingi = sana && smenaTuri ? oldingiSmena(sana, smenaTuri) : null;
   const oldingiNomi = oldingi ? `${oldingi.sana.split('-').reverse().slice(0, 2).join('.')} ${smenaQisqa(oldingi.smena)}` : '';
