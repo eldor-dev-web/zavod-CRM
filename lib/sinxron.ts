@@ -75,6 +75,10 @@ function ketmaKet<T>(id: string, ish: () => Promise<T>): Promise<T> {
   return joriy;
 }
 
+// Shu smenaning saqlashi hozir yuborilmoqdami. Tugaguncha bazadan kelgan nusxa ekranga qo'yilmaydi:
+// aks holda keyingi saqlash boshqa qurilmaning eng so'nggi o'zgarishini eski qiymatga qaytarib qo'yishi mumkin.
+export const smenaYuborilmoqdami = (sana: string, smena: string) => smenaZanjiri.has(smenaIdsi(sana, smena));
+
 // --- Holat (ekrandagi belgi uchun) ---
 export type SinxronHolati = { kutmoqda: number; yuborilmoqda: boolean; ulanmagan: boolean; navbatBoshi: number | null };
 let yuborilmoqda = false;
@@ -133,7 +137,13 @@ async function postQilish(url: string, malumot: unknown): Promise<Natija> {
   return (await postBatafsil(url, malumot)).natija;
 }
 
+// Javob shuncha vaqtda kelmasa (internet "osilib" qolsa) — so'rov to'xtatiladi va navbatga tushadi, keyin qayta
+// yuboriladi. Server ulgurgan bo'lsa ham zarar yo'q: qayta yuborish bir xil natija beradi (birlashtirish/versiya).
+const SOROV_MUDDATI_MS = 30 * 1000;
+
 async function postBatafsil(url: string, malumot: unknown): Promise<{ natija: Natija; status: number; javob: any }> {
+  const toxtatish = new AbortController();
+  const taymer = setTimeout(() => toxtatish.abort(), SOROV_MUDDATI_MS);
   try {
     const body = JSON.stringify(malumot);
     const res = await fetch(url, {
@@ -141,6 +151,7 @@ async function postBatafsil(url: string, malumot: unknown): Promise<{ natija: Na
       headers: { 'Content-Type': 'application/json' },
       body,
       cache: 'no-store',
+      signal: toxtatish.signal,
       // keepalive faqat kichik so'rovlarga ruxsat etiladi (64 KB chegarasi)
       keepalive: body.length < 60000
     });
@@ -158,6 +169,8 @@ async function postBatafsil(url: string, malumot: unknown): Promise<{ natija: Na
     return { natija: 'xato', status: res.status, javob };
   } catch {
     return { natija: 'xato', status: 0, javob: null };
+  } finally {
+    clearTimeout(taymer);
   }
 }
 

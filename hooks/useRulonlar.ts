@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { birXilSmena, hozirgiSmena, oldingiSmena, smenaQisqa, tahrirlashMumkinmi, type SmenaNuqtasi } from '@/lib/smena';
-import { hisobotIdsi, navbatdami, smenaAsosiniOl, smenaAsosiniYoz, smenaIdsi, smenaMahalliyKaliti, yuborishYokiNavbat } from '@/lib/sinxron';
+import { hisobotIdsi, navbatdami, smenaAsosiniOl, smenaAsosiniYoz, smenaIdsi, smenaYuborilmoqdami, smenaMahalliyKaliti, yuborishYokiNavbat } from '@/lib/sinxron';
 import { BOSH_SMENA, moshinaniTozalash, yangiMoshinaId } from '@/lib/smenaBirlashtirish';
 import { moshinaNomi, moshinaRaqami } from '@/lib/moshina';
 
@@ -193,6 +193,7 @@ export function useRulonlar() {
         // - bu smenaning yuborilmagan (navbatdagi) o'zgarishi yo'q
         // - foydalanuvchi yuklangandan beri hech narsa o'zgartirmagan
         if (navbatdami(smenaIdsi(sana, smenaTuri))) return;
+        if (smenaYuborilmoqdami(sana, smenaTuri)) return; // o'z saqlashi hali tugamagan
         if (oxirgiTahrirRef.current > yuklanganVaqtRef.current) return;
 
         malumotniQollash(bazadagi, kalit);
@@ -267,7 +268,8 @@ export function useRulonlar() {
       !kutayotganYuborishRef.current &&
       Date.now() - oxirgiTahrirRef.current >= TINCH_MS &&
       yuklanganKalitRef.current === kalit &&
-      !navbatdami(smenaIdsi(sana, smenaTuri));
+      !navbatdami(smenaIdsi(sana, smenaTuri)) &&
+      !smenaYuborilmoqdami(sana, smenaTuri); // o'z saqlashi tugaguncha bazadagi nusxa qo'yilmaydi
 
     const taymer = setInterval(async () => {
       if (!tinchmi()) return;

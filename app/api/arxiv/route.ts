@@ -45,7 +45,8 @@ export async function GET(req: NextRequest) {
             }
           : {})
       },
-      include: { moshinalar: { include: { rulonlar: { orderBy: { tartibRaqam: 'asc' } } } } },
+      // Moshinalar ekrandagi tartibda (ular joyida yangilanadi, tartib alohida ustunda saqlanadi)
+      include: { moshinalar: { orderBy: { tartib: 'asc' }, include: { rulonlar: { orderBy: { tartibRaqam: 'asc' } } } } },
       orderBy: [{ sana: 'desc' }, { smenaTuri: 'asc' }],
       take: MAKS_SMENA + 1
     });
