@@ -59,14 +59,23 @@ export default function SmenaFormasi({
           </button>
         </div>
 
+        {/* Yozish huquqi bo'lmasa ham maydon bir xil ko'rinadi (xira emas) */}
         <Maydon
           yorliq="Kontrolchi"
           value={kontrolchi}
           disabled={!maydonlarOchiq}
           onChange={(e) => setKontrolchi(e.target.value)}
           placeholder="Kontrolchi ismi"
+          className="disabled:bg-sirt! disabled:text-matn!"
         />
-        <Maydon yorliq="Master" value={master} disabled={!maydonlarOchiq} onChange={(e) => setMaster(e.target.value)} placeholder="Master ismi" />
+        <Maydon
+          yorliq="Master"
+          value={master}
+          disabled={!maydonlarOchiq}
+          onChange={(e) => setMaster(e.target.value)}
+          placeholder="Master ismi"
+          className="disabled:bg-sirt! disabled:text-matn!"
+        />
       </div>
 
       {pastki && <div className="mt-4 pt-4 border-t border-chiziq flex flex-wrap items-center gap-2">{pastki}</div>}

@@ -344,7 +344,7 @@ export default function ApparatCard({
       {zakazTugadi && (
         <div className="flex items-center gap-1.5 px-3 md:px-4 pt-2.5 text-[11px] font-bold uppercase tracking-wide text-matn-3">
           <Ikonka nom="tasdiq" className="w-3.5 h-3.5" />
-          Zakaz tugagan
+          Zakaz tugadi
         </div>
       )}
       {/* SARLAVHA: MK raqami + Talimoti (keng joyda) + jami */}
@@ -460,7 +460,7 @@ export default function ApparatCard({
                           placeholder="·"
                           aria-label={`${idx + 1}-rulon ${n}`}
                           className={`w-full h-11 px-0.5 text-center text-base bg-transparent outline-none placeholder:text-matn-3 focus:bg-diqqat-och ${
-                            bor ? 'font-bold text-xato disabled:text-xato' : 'text-matn disabled:text-matn-2'
+                            bor ? 'font-bold text-xato disabled:text-xato' : 'text-matn disabled:text-matn'
                           }`}
                         />
                       )}

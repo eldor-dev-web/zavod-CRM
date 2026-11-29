@@ -84,3 +84,16 @@ body {
   20%, 60% { transform: translateX(-8px); }
   40%, 80% { transform: translateX(8px); }
 }
+
+/* Rulonlar: rol bo'yicha yozib bo'lmaydigan kataklar ham yoziladiganlari bilan bir xil ko'rinadi.
+   iPhone (Safari) yozib bo'lmaydigan maydonni o'zi xiralashtiradi — shu yerda o'chiramiz. Huquqlar o'zgarmaydi. */
+.yozuv-bir-xil input:disabled,
+.yozuv-bir-xil textarea:disabled {
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+  cursor: default;
+}
+.yozuv-bir-xil input:disabled::placeholder {
+  opacity: 1;
+  -webkit-text-fill-color: currentColor;
+}

@@ -193,7 +193,7 @@ export default function RulonlarSahifasi() {
   const xulosa = smenaXulosasi();
 
   return (
-    <div className="max-w-7xl mx-auto space-y-4 md:space-y-5">
+    <div className="yozuv-bir-xil max-w-7xl mx-auto space-y-4 md:space-y-5">
       <SahifaSarlavhasi
         sarlavha="Rulonlar"
         izoh="Smena bo'yicha rulonlar va sifat nazorati"
