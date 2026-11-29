@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { moshinalarSoni } from '@/lib/moshina';
+import { moshinalarSoni, texnikOqishBoshi } from '@/lib/moshina';
 import { sorovRoli } from '@/lib/sessiya';
 
 const VAQT_FORMATI = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
@@ -27,6 +27,9 @@ export async function POST(req: NextRequest) {
       .filter((b) => b.n > 0 && b.n <= maks && VAQT_FORMATI.test(b.dan));
   const kgBoshlari = tayyorlash(body?.boshlar?.kg);
   const kunBoshlari = tayyorlash(body?.boshlar?.kun);
+  // Rulonlar faqat kerakli sanadan o'qiladi (zavod ochilgandan beri hammasi emas). Biror moshina hisoblagichi hali
+  // yangilanmagan bo'lsa — butun tarix ("0000-00-00"). Natija bir xil, faqat tezroq.
+  const oqishBoshi = texnikOqishBoshi(kgBoshlari, kunBoshlari, maks) ?? '0000-00-00';
 
   try {
     // Rulon vaqti: tungi smenada 12:00 dan oldingi rulon ertasi kunga tegishli
@@ -46,7 +49,7 @@ export async function POST(req: NextRequest) {
         FROM "Rulon" r
         JOIN "Moshina" m ON m."id" = r."moshinaId"
         JOIN "Smena" s ON s."id" = m."smenaId"
-        WHERE r."kg" > 0 AND s."sana" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
+        WHERE r."kg" > 0 AND s."sana" >= ${oqishBoshi} AND s."sana" ~ '^[0-9]{4}-[0-9]{2}-[0-9]{2}$'
       ),
       kg_boshlar AS (
         SELECT (x->>'n')::int AS n, x->>'dan' AS dan

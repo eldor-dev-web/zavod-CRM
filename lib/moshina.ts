@@ -96,6 +96,28 @@ export function hisoblagichBoshlari(tarix: HisoblagichTarixi): { kg: Record<stri
   return { kg, kun };
 }
 
+// Texnik hisob uchun rulonlarni qaysi sanadan o'qish kerak (server so'rovini yengillashtirish).
+// Hamma moshina (1..maks) uchun ikkala hisoblagich ham kamida bir marta yangilangan bo'lsa — eng eski yangilangan
+// kundan bir kun oldin (tungi smenaning ertalabki rulonlari oldingi sanadagi smenada turadi). Biror moshina hali
+// yangilanmagan bo'lsa ("boshidan beri") — butun tarix kerak: null.
+export function texnikOqishBoshi(
+  kgBoshlari: { n: number; dan: string }[],
+  kunBoshlari: { n: number; dan: string }[],
+  maks: number
+): string | null {
+  const kg = new Map(kgBoshlari.map((b) => [b.n, b.dan]));
+  const kun = new Map(kunBoshlari.map((b) => [b.n, b.dan]));
+  let engEski: string | null = null;
+  for (let n = 1; n <= maks; n++) {
+    const a = kg.get(n);
+    const b = kun.get(n);
+    if (!a || !b) return null;
+    const eski = a < b ? a : b;
+    if (!engEski || eski < engEski) engEski = eski;
+  }
+  return engEski ? sanagaKunQoshish(engEski.slice(0, 10), -1) : null;
+}
+
 export type LimitHolati = { holat: 'yoq' | 'yaxshi' | 'yaqin' | 'oshdi'; foiz: number; qoldi: number };
 
 // Kg uchun ham, kun uchun ham bir xil ishlaydi
