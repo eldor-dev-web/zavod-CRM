@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
+import { oyDavomati } from '@/lib/davomatServer';
 import { oyBraklari } from '@/lib/braklarServer';
 import {
   avansQatorlari,
@@ -70,7 +71,7 @@ async function oyIshchilari(oy: string): Promise<Ishchi[]> {
 
 async function oylikManbalari(oy: string): Promise<OylikManbalari> {
   const [davomat, lavozimlar, qoshimcha, brakJadvali, brakStavkalari, eslatmalar, tarix] = await Promise.all([
-    xotiradanOlish(KALIT.davomat, {}),
+    oyDavomati(oy).catch(() => ({})), // davomat har oy alohida (lib/davomatServer.ts)
     xotiradanOlish(KALIT.lavozimlar, STANDART_LAVOZIMLAR),
     xotiradanOlish<unknown>(KALIT.operatorQoshimcha, STANDART_OPERATOR_QOSHIMCHA),
     // Braklar smenalardan hisoblanadi (Braklar sahifasi bilan bir xil)

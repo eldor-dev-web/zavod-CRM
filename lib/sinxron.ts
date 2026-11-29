@@ -6,7 +6,8 @@
 // Faqat brauzerda ishlatiladi.
 // ============================================================
 
-import { sanagaKunQoshish, toshkentSana } from '@/lib/sana';
+import { oldingiOy, sanagaKunQoshish, toshkentOy, toshkentSana } from '@/lib/sana';
+import { davomatKatakOyi } from '@/lib/oyQulfi';
 import { birlashtir, type Ziddiyat } from '@/lib/birlashtirish';
 import { smenaHolati, type SmenaHolati } from '@/lib/smenaBirlashtirish';
 
@@ -16,13 +17,17 @@ const KOCHISH_BELGISI = '_zavod_navbat_v1';
 // Faqat shu qurilmaga tegishli kalitlar (boshqa kompyuterlarga tarqatilmaydi)
 const MAHALLIY_KALITLAR = ['zavod_parollar', 'zavod_foydalanuvchi', 'zavod_oxirgi_sana', 'zavod_oxirgi_smena'];
 
-// Smenalar alohida jadvalda (/api/smena) saqlanadi, umumiy xotiraga qo'shilmaydi
+// Smenalar alohida jadvalda (/api/smena), davomat oyma-oy (/api/davomat) saqlanadi — umumiy xotiraga qo'shilmaydi
 export function sinxronlanadimi(kalit: string): boolean {
-  return kalit.startsWith('zavod_') && !MAHALLIY_KALITLAR.includes(kalit) && !kalit.startsWith('zavod_smena_');
+  return (
+    kalit.startsWith('zavod_') &&
+    !MAHALLIY_KALITLAR.includes(kalit) &&
+    !kalit.startsWith('zavod_smena_') &&
+    !kalit.startsWith('zavod_davomat_')
+  );
 }
 
-// Davomat butun jadval bo'lib emas, katakma-katak (/api/davomat) yuboriladi — bu yerdan yuborilmaydi,
-// lekin bazadan olinadi (pastga tortiladi).
+// Eski umumiy davomat yozuvi (endi ishlatilmaydi; bazada zaxira sifatida turadi)
 export const DAVOMAT_KALITI = 'zavod_xodim_davomati';
 const DAVOMAT_NAVBATI = '_zavod_davomat_kutmoqda'; // { katakKaliti: qiymat } — hali bazaga yetmagan kataklar
 export const DAVOMAT_IDSI = 'd:davomat';
@@ -194,16 +199,76 @@ function davomatNavbati(): Record<string, unknown> {
 
 export const davomatKutayotganlar = davomatNavbati;
 
+// Davomat har oy alohida: bazada "zavod_davomat_YYYY-MM", shu qurilmada — oxirgi oylar keshi (bazaga yuborilmaydi).
+// Telefon xotirasi to'lib qolmasligi uchun keshda faqat oxirgi 3 oy (va hozir ochilgan oy) turadi.
+const DAVOMAT_KESH_PREFIKSI = '_zavod_davomat__';
+const KESHDA_OYLAR = 3;
+export const davomatKeshKaliti = (oy: string) => `${DAVOMAT_KESH_PREFIKSI}${oy}`;
+
+function davomatKeshi(oy: string): Record<string, unknown> {
+  try {
+    const q = JSON.parse(localStorage.getItem(davomatKeshKaliti(oy)) || '{}');
+    return q && typeof q === 'object' ? q : {};
+  } catch {
+    return {};
+  }
+}
+
+// Oyning davomati: kesh + shu qurilmada hali bazaga yetmagan kataklar
+export function davomatOyi(oy: string): Record<string, unknown> {
+  const kutmoqda = Object.fromEntries(Object.entries(davomatNavbati()).filter(([k]) => davomatKatakOyi(k) === oy));
+  return { ...davomatKeshi(oy), ...kutmoqda };
+}
+
+function davomatKeshlariniTozalash(ochiqOy: string) {
+  let chegara = toshkentOy();
+  for (let i = 1; i < KESHDA_OYLAR; i++) chegara = oldingiOy(chegara);
+  const ochiriladi: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (!k?.startsWith(DAVOMAT_KESH_PREFIKSI)) continue;
+    const oy = k.slice(DAVOMAT_KESH_PREFIKSI.length);
+    if (oy < chegara && oy !== ochiqOy) ochiriladi.push(k);
+  }
+  ochiriladi.forEach((k) => localStorage.removeItem(k));
+  // Eski umumiy yozuvning shu qurilmadagi nusxasi endi kerak emas (bazada zaxira turibdi)
+  localStorage.removeItem(DAVOMAT_KALITI);
+}
+
+// Oyni bazadan olish (keshni yangilaydi). Internet bo'lmasa — null (kesh o'zgarmaydi).
+export async function davomatOyiniYangilash(oy: string): Promise<Record<string, unknown> | null> {
+  try {
+    const res = await fetch(`/api/davomat?oy=${oy}&t=${Date.now()}`, { cache: 'no-store' });
+    if (res.status === 401) {
+      sessiyaTugadi();
+      return null;
+    }
+    if (!res.ok) return null;
+    const bazadagi = (await res.json())?.davomat;
+    if (!bazadagi || typeof bazadagi !== 'object') return null;
+    const kalit = davomatKeshKaliti(oy);
+    const matn = JSON.stringify(bazadagi);
+    if (localStorage.getItem(kalit) !== matn) {
+      yozish(kalit, matn);
+      davomatKeshlariniTozalash(oy);
+      yangilandiDeb([kalit]);
+    }
+    return davomatOyi(oy);
+  } catch {
+    return null;
+  }
+}
+
 let davomatTaymeri: number | null = null;
 
-// Bitta katakni yozish: darhol shu qurilmaga, 700 ms dan keyin bazaga (faqat shu katak)
+// Bitta katakni yozish: darhol shu qurilmaga (o'sha oyning keshiga), 700 ms dan keyin bazaga (faqat shu katak)
 export function davomatKatakYozish(katak: string, qiymat: unknown) {
-  let jadval: Record<string, unknown> = {};
-  try {
-    jadval = JSON.parse(localStorage.getItem(DAVOMAT_KALITI) || '{}') || {};
-  } catch {}
-  jadval[katak] = qiymat;
-  yozish(DAVOMAT_KALITI, JSON.stringify(jadval));
+  const oy = davomatKatakOyi(katak);
+  if (oy) {
+    try {
+      yozish(davomatKeshKaliti(oy), JSON.stringify({ ...davomatKeshi(oy), [katak]: qiymat }));
+    } catch {}
+  }
   yozish(DAVOMAT_NAVBATI, JSON.stringify({ ...davomatNavbati(), [katak]: qiymat }));
   if (davomatTaymeri) clearTimeout(davomatTaymeri);
   davomatTaymeri = window.setTimeout(() => {
@@ -379,20 +444,6 @@ export async function bazadanTortish(toliq = false): Promise<void> {
       const bazadagi = qiymatMatni(item.qiymat);
       const mahalliy = localStorage.getItem(kalit);
 
-      // Davomat: bazadagi + shu qurilmada hali yuborilmagan kataklar
-      if (kalit === DAVOMAT_KALITI) {
-        let obj: Record<string, unknown> = {};
-        try {
-          obj = JSON.parse(bazadagi) || {};
-        } catch {}
-        const birlashgan = JSON.stringify({ ...obj, ...davomatNavbati() });
-        if (mahalliy !== birlashgan) {
-          yozish(kalit, birlashgan);
-          ozgargan.push(kalit);
-        }
-        return;
-      }
-
       // Shu qurilmada hali yuborilmagan o'zgarish bor — ustidan yozmaymiz, birlashtiramiz
       if (yuborilmaganmi(kalit)) {
         const asos = asosOl(kalit);
@@ -518,10 +569,7 @@ export function kutayotganlarniDarholYuborish() {
 }
 
 // Bu kalit hali bazaga yetib bormaganmi (shunda bazadagi nusxa uning ustiga yozilmaydi)
-export const yuborilmaganmi = (kalit: string) =>
-  taymerlar.has(kalit) ||
-  navbatdami(xotiraIdsi(kalit)) ||
-  (kalit === DAVOMAT_KALITI && (davomatTaymeri !== null || Object.keys(davomatNavbati()).length > 0));
+export const yuborilmaganmi = (kalit: string) => taymerlar.has(kalit) || navbatdami(xotiraIdsi(kalit));
 
 // --- Bir martalik ko'chish: yangi tizimdan oldin shu kompyuterda kiritilgan ma'lumotlarni navbatga qo'yish ---
 // (Avval baza ulanmaganda kiritilgan ma'lumotlar bazaga hech qachon yetib bormagan bo'lishi mumkin)

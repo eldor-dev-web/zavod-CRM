@@ -6,6 +6,7 @@ import { oqish, oyIshchilari } from '@/lib/mahalliyXotira';
 import { sanagaKunQoshish, toshkentOy, toshkentSana } from '@/lib/sana';
 import { SahifaSarlavhasi, OyTanlash, Ikonka, cn, oyMatni } from '@/components/ui';
 import { braklarniOlish } from '@/lib/braklarMahalliy';
+import { davomatKeshKaliti, davomatOyi, davomatOyiniYangilash } from '@/lib/sinxron';
 import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 
 // Grafik ostidagi oy harflari (telefonda joy tor)
@@ -129,11 +130,13 @@ export default function AsosiyPanelSahifasi() {
       },
       oqish(KALIT.sozlamaTarixi, {})
     );
+    // Davomat har oy alohida (bazadan shu oy; internet bo'lmasa — shu qurilmadagi nusxa).
+    // Braklar smenalardan hisoblanadi (Braklar sahifasi bilan bir xil).
+    const [davomat, braklar] = await Promise.all([davomatOyiniYangilash(oy), braklarniOlish(oy)]);
     const manbalar = {
-      davomat: oqish(KALIT.davomat, {}),
+      davomat: davomat ?? davomatOyi(oy),
       ...oySozlama,
-      // Braklar smenalardan hisoblanadi (Braklar sahifasi bilan bir xil)
-      brakJadvali: (await braklarniOlish(oy)).jadval,
+      brakJadvali: braklar.jadval,
       eslatmalar: ''
     };
 
@@ -268,7 +271,7 @@ export default function AsosiyPanelSahifasi() {
   useXotiraYangilanishi(
     (k) =>
       k.startsWith('zavod_ishchilar_') ||
-      k === KALIT.davomat ||
+      k === davomatKeshKaliti(tanlanganOy) ||
       k === KALIT.lavozimlar ||
       k === KALIT.operatorQoshimcha ||
       k === KALIT.brakStavkalari ||

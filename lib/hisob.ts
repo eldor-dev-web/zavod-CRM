@@ -34,7 +34,7 @@ export const STANDART_BRAK_STAVKALARI: BrakStavkalari = { ignaSinigi: 8000, luxX
 // Xotiradagi kalitlar nomi (bitta joyda, adashib ketmaslik uchun)
 export const KALIT = {
   ishchilar: (oy: string) => `zavod_ishchilar_${oy}`,
-  davomat: 'zavod_xodim_davomati',
+  davomat: 'zavod_xodim_davomati', // eski umumiy yozuv (endi har oy alohida: lib/davomatServer.ts, lib/sinxron.ts)
   lavozimlar: 'zavod_lavozimlar_bazasi',
   operatorQoshimcha: 'zavod_operator_qoshimcha',
   brakStavkalari: 'zavod_brak_stavkalari',

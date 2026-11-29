@@ -1,26 +1,21 @@
 import { NextRequest, NextResponse } from 'next/server';
-import prisma from '@/lib/prisma';
 import { sorovRoli } from '@/lib/sessiya';
 import { davomatKatakOyi, oyYopilganmi } from '@/lib/oyQulfi';
-import { toshkentSana } from '@/lib/sana';
+import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
+import { davomatgaQoshish, oyDavomati, oylarDavomati, type DavomatKatagi } from '@/lib/davomatServer';
 
-// DAVOMAT — har bir katak (ishchi + kun) alohida saqlanadi.
-// Brauzer butun jadvalni emas, faqat o'zgargan kataklarni yuboradi; server ularni bazadagi jadvalga
-// bitta so'rovda (atomik) qo'shadi. Shunda ikki kishi bir vaqtda belgilasa, ikkalasining belgisi saqlanadi.
-const KALIT = 'zavod_xodim_davomati';
+// DAVOMAT — har oy alohida saqlanadi (lib/davomatServer.ts), har bir katak (ishchi + kun) alohida birlashtiriladi.
+// GET /api/davomat?oy=2026-11 — faqat shu oy. Brauzer butun jadvalni emas, faqat o'zgargan kataklarni yuboradi.
+const OY_SHAKLI = /^\d{4}-\d{2}$/;
 
 export async function GET(req: NextRequest) {
   if (!(await sorovRoli(req))) return NextResponse.json({ xato: 'Tizimga kiring' }, { status: 401 });
-  const y = await prisma.tizimXotira.findUnique({ where: { kalit: KALIT } });
-  let q: unknown = y?.qiymat ?? {};
-  if (typeof q === 'string') {
-    try {
-      q = JSON.parse(q);
-    } catch {
-      q = {};
-    }
-  }
-  return NextResponse.json({ davomat: q && typeof q === 'object' ? q : {} });
+  const oy = req.nextUrl.searchParams.get('oy');
+  if (oy && OY_SHAKLI.test(oy)) return NextResponse.json({ oy, davomat: await oyDavomati(oy) });
+  // Oy ko'rsatilmagan — yangilanmagan (eski versiyadagi) sahifa: oxirgi 3 oy birga
+  const joriy = toshkentOy();
+  const ikkiOyOldin = oldingiOy(oldingiOy(joriy));
+  return NextResponse.json({ davomat: await oylarDavomati([ikkiOyOldin, oldingiOy(joriy), joriy]) });
 }
 
 export async function POST(req: NextRequest) {
@@ -35,7 +30,7 @@ export async function POST(req: NextRequest) {
   }
 
   const bugun = toshkentSana();
-  const qabul: Record<string, { status: string; moshina: number | '' }> = {};
+  const qabul: Record<string, DavomatKatagi> = {};
   const rad: string[] = [];
   for (const [kalit, qiymat] of Object.entries(kataklar).slice(0, 2000)) {
     const oy = davomatKatakOyi(kalit);
@@ -49,22 +44,6 @@ export async function POST(req: NextRequest) {
     qabul[kalit] = { status: v.status === '+' ? '+' : '', moshina: String(v.moshina ?? '').trim() === '' || !Number.isFinite(moshina) ? '' : moshina };
   }
 
-  if (Object.keys(qabul).length > 0) {
-    const yangi = JSON.stringify(qabul);
-    // Eski yozuv matn (JSON string) ko'rinishida saqlangan bo'lishi ham mumkin — avval obyektga aylantiramiz
-    await prisma.$executeRaw`
-      INSERT INTO "TizimXotira" ("kalit", "qiymat", "updatedAt")
-      VALUES (${KALIT}, ${yangi}::jsonb, NOW())
-      ON CONFLICT ("kalit") DO UPDATE SET
-        "qiymat" = (
-          CASE
-            WHEN jsonb_typeof("TizimXotira"."qiymat") = 'object' THEN "TizimXotira"."qiymat"
-            WHEN jsonb_typeof("TizimXotira"."qiymat") = 'string' THEN ("TizimXotira"."qiymat" #>> '{}')::jsonb
-            ELSE '{}'::jsonb
-          END
-        ) || ${yangi}::jsonb,
-        "updatedAt" = NOW()
-    `;
-  }
+  if (Object.keys(qabul).length > 0) await davomatgaQoshish(qabul);
   return NextResponse.json({ ok: true, qabul: Object.keys(qabul).length, rad });
 }

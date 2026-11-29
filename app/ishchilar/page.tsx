@@ -7,7 +7,7 @@ import { oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy, toshkentSana } from '@/lib/sana';
 import { oyYopilganmi } from '@/lib/oyQulfi';
-import { DAVOMAT_KALITI, davomatKatakYozish, davomatKutayotganlar } from '@/lib/sinxron';
+import { davomatKatakYozish, davomatKeshKaliti, davomatOyi, davomatOyiniYangilash } from '@/lib/sinxron';
 import { SahifaSarlavhasi, OyTanlash, Korsatkich, tasdiqla } from '@/components/ui';
 import ZiddiyatOgohlantirish from '@/components/ZiddiyatOgohlantirish';
 import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
@@ -41,34 +41,26 @@ export default function IshchilarSahifasi() {
     } else {
       setLavozimlarBazasi(STANDART_LAVOZIMLAR);
     }
-
-    const saqlanganDavomat = localStorage.getItem('zavod_xodim_davomati');
-    if (saqlanganDavomat) {
-      try { setDavomat(JSON.parse(saqlanganDavomat)); } catch {}
-    }
   }, []);
 
-  // Boshqa qurilmada qo'yilgan davomat belgilarini har 15 soniyada olib kelamiz
-  // (bu qurilmadagi hali yuborilmagan kataklar ustidan yozilmaydi)
+  // DAVOMAT: faqat tanlangan oy (har oy bazada alohida). Avval shu qurilmadagi nusxa, keyin bazadagi;
+  // boshqa qurilmada qo'yilgan belgilar har 15 soniyada olib kelinadi (yuborilmagan kataklar ustidan yozilmaydi).
   useEffect(() => {
+    if (!tanlanganOy) return;
+    let bekor = false;
+    setDavomat(davomatOyi(tanlanganOy));
     const yangilash = async () => {
       if (document.visibilityState !== 'visible') return;
-      try {
-        const res = await fetch(`/api/davomat?t=${Date.now()}`, { cache: 'no-store' });
-        if (!res.ok) return;
-        const bazadagi = (await res.json())?.davomat;
-        if (!bazadagi || typeof bazadagi !== 'object') return;
-        const birlashgan = { ...bazadagi, ...davomatKutayotganlar() };
-        const matn = JSON.stringify(birlashgan);
-        if (localStorage.getItem(DAVOMAT_KALITI) !== matn) {
-          Storage.prototype.setItem.call(window.localStorage, DAVOMAT_KALITI, matn);
-          setDavomat(birlashgan);
-        }
-      } catch {}
+      const d = await davomatOyiniYangilash(tanlanganOy);
+      if (d && !bekor) setDavomat((eski) => (JSON.stringify(eski) === JSON.stringify(d) ? eski : d));
     };
+    yangilash();
     const t = setInterval(yangilash, 15 * 1000);
-    return () => clearInterval(t);
-  }, []);
+    return () => {
+      bekor = true;
+      clearInterval(t);
+    };
+  }, [tanlanganOy]);
 
   useEffect(() => {
     if (!tanlanganOy) return;
@@ -158,7 +150,7 @@ export default function IshchilarSahifasi() {
   useXotiraYangilanishi(
     (k) =>
       k === KALIT.ishchilar(tanlanganOy) ||
-      k === DAVOMAT_KALITI ||
+      k === davomatKeshKaliti(tanlanganOy) ||
       k === KALIT.lavozimlar ||
       k === KALIT.operatorQoshimcha ||
       k === KALIT.sozlamaTarixi,
@@ -166,7 +158,7 @@ export default function IshchilarSahifasi() {
       if (!tanlanganOy) return;
       setIsModified(false);
       setIshchilar(oyIshchilari(tanlanganOy));
-      setDavomat(oqish(DAVOMAT_KALITI, {}));
+      setDavomat(davomatOyi(tanlanganOy));
       const lavozimlar = oqish<unknown>(KALIT.lavozimlar, null);
       if (Array.isArray(lavozimlar)) setLavozimlarBazasi(lavozimlar);
       const qoshimcha = localStorage.getItem(KALIT.operatorQoshimcha);

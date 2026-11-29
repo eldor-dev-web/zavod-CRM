@@ -54,6 +54,9 @@ export async function GET(req: NextRequest) {
           { NOT: { kalit: { startsWith: 'zavod_smena_' } } },
           // Smena hisobotlari qachon yuborilgani — faqat server uchun
           { NOT: { kalit: { startsWith: 'zavod_hisobot_' } } },
+          // Davomat oyma-oy /api/davomat?oy= orqali olinadi; eski umumiy yozuv — faqat zaxira
+          { NOT: { kalit: { startsWith: 'zavod_davomat_' } } },
+          { NOT: { kalit: 'zavod_xodim_davomati' } },
           // Avans daftarini faqat admin oladi
           ...(rol === 'admin' ? [] : FAQAT_ADMIN_PREFIKSLAR.map((p) => ({ NOT: { kalit: { startsWith: p } } })))
         ]
@@ -82,7 +85,7 @@ export async function POST(req: NextRequest) {
     }
     // Bot so'rovlari faqat server (Telegram bot) tomonidan yoziladi
     // Davomat endi katakma-katak /api/davomat orqali saqlanadi (butun jadval ustidan yozilmaydi)
-    if (kalit === 'zavod_xodim_davomati') {
+    if (kalit === 'zavod_xodim_davomati' || kalit.startsWith('zavod_davomat_')) {
       return NextResponse.json({ ok: true, eslatma: 'Davomat /api/davomat orqali saqlanadi' }, { status: 200 });
     }
     // Oy yopilgan bo'lsa (6-sanadan keyin o'tgan oy): ishchilar, braklar, avans daftarini hech kim o'zgartira olmaydi
