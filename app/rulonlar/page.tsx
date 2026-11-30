@@ -196,17 +196,12 @@ export default function RulonlarSahifasi() {
     <div className="yozuv-bir-xil max-w-7xl mx-auto space-y-4 md:space-y-5">
       <SahifaSarlavhasi
         sarlavha="Rulonlar"
-        izoh="Smena bo'yicha rulonlar va sifat nazorati"
         amallar={
           faqatKorish ? (
             <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-sirt-2 text-xs font-semibold text-matn-2">
               <Ikonka nom="qulf" className="w-3.5 h-3.5" /> Arxiv
             </span>
-          ) : (
-            <span className="inline-flex items-center gap-1.5 h-8 px-3 rounded-full bg-yaxshi-och text-xs font-semibold text-yaxshi">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" aria-hidden="true" /> Avtomatik saqlanmoqda
-            </span>
-          )
+          ) : undefined
         }
       />
 
