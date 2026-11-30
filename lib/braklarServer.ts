@@ -25,6 +25,15 @@ async function oyIshchilari(oy: string): Promise<Ishchi[]> {
   return [];
 }
 
+// Shu oyda amal qilgan brak kechirim me'yori (Sozlamalar tarixi bilan). Braklar sahifasi va kanaldagi rulon PDF uchun bitta joy.
+export async function oyBrakMeyyori(oy: string): Promise<BrakMeyyori> {
+  const [joriy, tarix] = await Promise.all([
+    xotira<Partial<BrakMeyyori>>(KALIT.brakMeyyori, {}),
+    xotira<SozlamaTarixi>(KALIT.sozlamaTarixi, {})
+  ]);
+  return oyMeyyori(oy, { igna: son(joriy?.igna), lux: son(joriy?.lux) }, tarix);
+}
+
 export async function oyBraklari(oy: string): Promise<BraklarNatijasi> {
   const [smenalar, eski] = await Promise.all([
     prisma.smena.findMany({
@@ -37,12 +46,7 @@ export async function oyBraklari(oy: string): Promise<BraklarNatijasi> {
   // Bu oyda bazada smena yo'q (smenalar bazaga yozilishidan oldingi oy) — eski saqlangan jadval
   if (smenalar.length === 0) return { jadval: eski, topilmadi: [], manba: 'eski' };
 
-  const [ishchilar, joriyMeyyor, tarix] = await Promise.all([
-    oyIshchilari(oy),
-    xotira<Partial<BrakMeyyori>>(KALIT.brakMeyyori, {}),
-    xotira<SozlamaTarixi>(KALIT.sozlamaTarixi, {})
-  ]);
-  const meyyor = oyMeyyori(oy, { igna: son(joriyMeyyor?.igna), lux: son(joriyMeyyor?.lux) }, tarix);
+  const [ishchilar, meyyor] = await Promise.all([oyIshchilari(oy), oyBrakMeyyori(oy)]);
 
   const natija = smenalardanBraklar(
     smenalar.map((s) => ({

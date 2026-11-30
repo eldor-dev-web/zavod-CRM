@@ -25,25 +25,32 @@ export type BraklarNatijasi = {
 
 const kichik = (m: unknown) => String(m ?? '').toLowerCase().trim();
 
+// Bitta moshinaning (bitta smenadagi) braki, me'yor qoidasi bilan.
+// Braklar sahifasi, oylik va kanaldagi rulon PDF — hammasi shu funksiyadan hisoblaydi (raqamlar bir xil chiqadi).
+export function moshinaBraklari(rulonlar: { nuqsonlar?: Record<string, unknown> | null }[] | null | undefined, meyyor: BrakMeyyori) {
+  const ignaMeyyor = son(meyyor?.igna);
+  const luxMeyyor = son(meyyor?.lux);
+  let igna = 0;
+  let lux = 0;
+  (rulonlar || []).forEach((r) => {
+    const i = son(r?.nuqsonlar?.['Igna siniq']);
+    const l = son(r?.nuqsonlar?.['Lyc xato']);
+    if (i > 0 && i >= ignaMeyyor) igna += i;
+    if (l > 0 && l >= luxMeyyor) lux += l;
+  });
+  return { igna, lux };
+}
+
 export function smenalardanBraklar(smenalar: BrakSmenasi[], ishchilar: Ishchi[], meyyor: BrakMeyyori): Omit<BraklarNatijasi, 'manba'> {
   const jadval: Record<string, { igna: number; lux: number }> = {};
   const topilmadi: TopilmaganOperator[] = [];
   const idlar = new Set(ishchilar.map((i) => String(i.id)));
-  const ignaMeyyor = son(meyyor?.igna);
-  const luxMeyyor = son(meyyor?.lux);
 
   smenalar.forEach((s) => {
     const kun = Number(String(s.sana).slice(8, 10));
     if (!kun) return;
     (s.moshinalar || []).forEach((m) => {
-      let igna = 0;
-      let lux = 0;
-      (m.rulonlar || []).forEach((r) => {
-        const i = son(r?.nuqsonlar?.['Igna siniq']);
-        const l = son(r?.nuqsonlar?.['Lyc xato']);
-        if (i > 0 && i >= ignaMeyyor) igna += i;
-        if (l > 0 && l >= luxMeyyor) lux += l;
-      });
+      const { igna, lux } = moshinaBraklari(m.rulonlar, meyyor);
       if (igna === 0 && lux === 0) return;
 
       // Operator: saqlangan ID bo'yicha, bo'lmasa ism bo'yicha

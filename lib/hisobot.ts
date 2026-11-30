@@ -15,13 +15,15 @@ import { PdfSahifa, pdfYasash, qisqartirish, pdfMatn } from '@/lib/pdf';
 import { toshkentVaqtMatni } from '@/lib/sana';
 import { birXilSmena, oldingiSmena, smenaNomi, smenaQisqa, smenaTartibi, tungimi, type SmenaNuqtasi } from '@/lib/smena';
 import { joriySmenaYozuvi } from '@/lib/joriySmena';
+import { moshinaBraklari } from '@/lib/braklar';
+import { oyBrakMeyyori } from '@/lib/braklarServer';
 
 export const HISOBOT_PREFIKSI = 'zavod_hisobot_'; // har smena uchun: zavod_hisobot_2026-11-21_DEN
 export const HISOBOT_KECHIKISHI_MS = 3 * 60 * 60 * 1000; // smena almashgandan keyin 3 soat kutiladi
 // "Yuborilmoqda" belgisi shuncha vaqtdan eski bo'lsa — yuborish o'rtasida uzilib qolgan, qayta urinish mumkin
 export const BAND_MUDDATI_MS = 5 * 60 * 1000;
 
-type Qator = { moshina: string; operator: string; rulon: number; kg: number; tartib: number; kalit: string };
+type Qator = { moshina: string; brend: string; operator: string; lux: number; igna: number; rulon: number; kg: number; tartib: number; kalit: string };
 export type HisobotNatijasi =
   | { holat: 'yuborildi'; yangilangan: boolean }
   | { holat: 'bosh' | 'takror' | 'band' | 'topilmadi' | 'sozlanmagan' | 'kutilmoqda' }
@@ -33,6 +35,8 @@ const kgFormat = (n: number) => {
   return `${butun.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${kasr === '0' ? '' : '.' + kasr}`;
 };
 const sonFormat = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+// Brak (metr): bo'lmasa "-"
+const brakFormat = (n: number) => (n > 0 ? kgFormat(n) : '-');
 
 export async function botTokeni(): Promise<string> {
   if (process.env.TELEGRAM_BOT_TOKEN) return process.env.TELEGRAM_BOT_TOKEN.trim();
@@ -51,15 +55,21 @@ async function smenaQatorlari(sana: string, smenaTuri: string) {
     include: { moshinalar: { include: { rulonlar: true } } }
   });
   if (!smena) return null;
+  // Brak — Braklar sahifasidagidek: shu oyning kechirim me'yori bilan (me'yordan kami sanalmaydi)
+  const meyyor = await oyBrakMeyyori(sana.slice(0, 7));
 
   const royxat = smena.moshinalar
     .map((m, i) => {
       const toldirilgan = m.rulonlar.filter((r) => typeof r.kg === 'number' && r.kg > 0);
       const n = moshinaRaqami(m.raqam);
+      const brak = moshinaBraklari(m.rulonlar.map((r) => ({ nuqsonlar: { 'Igna siniq': r.ignaSiniq, 'Lyc xato': r.lycXato } })), meyyor);
       return {
         nomi: n ? moshinaNomi(n) : m.raqam?.trim() || `#${i + 1}`,
         lot: (m.lot || '').trim(),
+        brend: (m.brend || '').trim(),
         operator: (m.operator || '').trim() || '-',
+        lux: brak.lux,
+        igna: brak.igna,
         rulon: toldirilgan.length,
         kg: toldirilgan.reduce((j, r) => j + (r.kg as number), 0),
         tartib: n ?? 100000 + i,
@@ -69,7 +79,8 @@ async function smenaQatorlari(sana: string, smenaTuri: string) {
         kalit: n ? `n${n}` : `i${i}`
       };
     })
-    .filter((q) => q.rulon > 0)
+    // Kg yozilgan rulon yoki brak bor moshinalar (kg hali yozilmagan rulondagi brak ham tushib qolmasin)
+    .filter((q) => q.rulon > 0 || q.lux > 0 || q.igna > 0)
     .sort((a, b) => a.tartib - b.tartib || a.zakaz - b.zakaz || a.joy - b.joy);
 
   // Bir moshina bir necha zakazda ishlagan bo'lsa — qatorlar lot bilan ajratiladi: "MK-8 (L-212)"
@@ -81,7 +92,10 @@ async function smenaQatorlari(sana: string, smenaTuri: string) {
     tartibi.set(q.kalit, z);
     return {
       moshina: (soni.get(q.kalit) || 0) > 1 ? `${q.nomi} (${q.lot || `${z}-zakaz`})` : q.nomi,
+      brend: q.brend,
       operator: q.operator,
+      lux: q.lux,
+      igna: q.igna,
       rulon: q.rulon,
       kg: q.kg,
       tartib: q.tartib,
@@ -95,10 +109,9 @@ async function smenaQatorlari(sana: string, smenaTuri: string) {
 export function pdfChizish(o: { sana: string; smena: string; master: string; qatorlar: Qator[]; yangilangan: boolean }): Uint8Array {
   const CHAP = 40;
   const ONG = 555;
-  const USTUN = { moshina: CHAP + 10, operator: CHAP + 95, rulon: ONG - 110, kg: ONG - 10 };
+  const USTUN = { moshina: CHAP + 10, brend: 122, operator: 200, lux: 378, igna: 428, rulon: 482, kg: ONG - 10 };
   const QATOR = 18; // 35 ta moshina bitta A4 sahifaga sig'adi
-  const jamiRulon = o.qatorlar.reduce((j, q) => j + q.rulon, 0);
-  const jamiKg = o.qatorlar.reduce((j, q) => j + q.kg, 0);
+  const jami = (k: 'lux' | 'igna' | 'rulon' | 'kg') => o.qatorlar.reduce((j, q) => j + q[k], 0);
 
   const sahifalar: PdfSahifa[] = [];
   let s = new PdfSahifa();
@@ -117,8 +130,11 @@ export function pdfChizish(o: { sana: string; smena: string; master: string; qat
     s.tortburchak(CHAP, 92, ONG - CHAP, 22, [0.94, 0.95, 0.97]);
     const r: [number, number, number] = [0.35, 0.38, 0.45];
     s.matn(USTUN.moshina, 107, 'Moshina', { olcham: 9.5, qalin: true, rang: r });
+    s.matn(USTUN.brend, 107, 'Brend', { olcham: 9.5, qalin: true, rang: r });
     s.matn(USTUN.operator, 107, 'Operator', { olcham: 9.5, qalin: true, rang: r });
-    s.matn(USTUN.rulon, 107, 'Rulonlar soni', { olcham: 9.5, qalin: true, rang: r, ong: true });
+    s.matn(USTUN.lux, 107, 'Lux xato, m', { olcham: 9.5, qalin: true, rang: r, ong: true });
+    s.matn(USTUN.igna, 107, 'Igna, m', { olcham: 9.5, qalin: true, rang: r, ong: true });
+    s.matn(USTUN.rulon, 107, 'Rulonlar', { olcham: 9.5, qalin: true, rang: r, ong: true });
     s.matn(USTUN.kg, 107, 'KG', { olcham: 9.5, qalin: true, rang: r, ong: true });
     y = 114;
   };
@@ -132,8 +148,11 @@ export function pdfChizish(o: { sana: string; smena: string; master: string; qat
     }
     if (i % 2 === 1) s.tortburchak(CHAP, y, ONG - CHAP, QATOR, [0.985, 0.987, 0.992]);
     const asos = y + 12.8;
-    s.matn(USTUN.moshina, asos, qisqartirish(pdfMatn(q.moshina), 10, USTUN.operator - USTUN.moshina - 6), { olcham: 10, qalin: true });
-    s.matn(USTUN.operator, asos, qisqartirish(pdfMatn(q.operator), 10, USTUN.rulon - USTUN.operator - 90), { olcham: 10 });
+    s.matn(USTUN.moshina, asos, qisqartirish(pdfMatn(q.moshina), 10, USTUN.brend - USTUN.moshina - 6, true), { olcham: 10, qalin: true });
+    s.matn(USTUN.brend, asos, qisqartirish(pdfMatn(q.brend || '-'), 10, USTUN.operator - USTUN.brend - 8), { olcham: 10 });
+    s.matn(USTUN.operator, asos, qisqartirish(pdfMatn(q.operator), 10, USTUN.lux - 58 - USTUN.operator), { olcham: 10 });
+    s.matn(USTUN.lux, asos, brakFormat(q.lux), { olcham: 10, ong: true });
+    s.matn(USTUN.igna, asos, brakFormat(q.igna), { olcham: 10, ong: true });
     s.matn(USTUN.rulon, asos, sonFormat(q.rulon), { olcham: 10, ong: true });
     s.matn(USTUN.kg, asos, kgFormat(q.kg), { olcham: 10, ong: true });
     y += QATOR;
@@ -148,9 +167,11 @@ export function pdfChizish(o: { sana: string; smena: string; master: string; qat
   }
   s.tortburchak(CHAP, y + 2, ONG - CHAP, 24, [0.93, 0.92, 1]);
   s.matn(USTUN.moshina, y + 18, 'JAMI', { olcham: 10.5, qalin: true });
-  s.matn(USTUN.operator, y + 18, `${moshinalarSoni(o.qatorlar)} ta moshina`, { olcham: 9.5, rang: [0.35, 0.38, 0.45] });
-  s.matn(USTUN.rulon, y + 18, sonFormat(jamiRulon), { olcham: 10.5, qalin: true, ong: true });
-  s.matn(USTUN.kg, y + 18, kgFormat(jamiKg), { olcham: 10.5, qalin: true, ong: true });
+  s.matn(USTUN.brend, y + 18, `${moshinalarSoni(o.qatorlar)} ta moshina`, { olcham: 9.5, rang: [0.35, 0.38, 0.45] });
+  s.matn(USTUN.lux, y + 18, brakFormat(jami('lux')), { olcham: 10.5, qalin: true, ong: true });
+  s.matn(USTUN.igna, y + 18, brakFormat(jami('igna')), { olcham: 10.5, qalin: true, ong: true });
+  s.matn(USTUN.rulon, y + 18, sonFormat(jami('rulon')), { olcham: 10.5, qalin: true, ong: true });
+  s.matn(USTUN.kg, y + 18, kgFormat(jami('kg')), { olcham: 10.5, qalin: true, ong: true });
 
   sahifalar.push(s);
   const vaqt = toshkentVaqtMatni();
@@ -223,9 +244,14 @@ export async function smenaHisobotiniYuborish(sana: string, smenaTuri: string): 
   if (!malumot) return { holat: 'topilmadi' };
   if (malumot.qatorlar.length === 0) return { holat: 'bosh' };
 
-  // Iz eski ko'rinishda (kontrolchisiz): aks holda avval yuborilgan smenalar "Yangilangan" bo'lib qayta ketadi
-  const izQatorlari = malumot.qatorlar.map(({ moshina, operator, rulon, kg, tartib }) => ({ moshina, operator, rulon, kg, tartib }));
-  const iz = createHash('sha256').update(JSON.stringify({ master: malumot.master, qatorlar: izQatorlari })).digest('hex').slice(0, 24);
+  // O'zgarish izi: PDF'dagi hamma raqam va yozuvlar (brend, brak, rulon, kg). Kech yozilgan brak yoki kg — iz o'zgaradi.
+  const izOl = (qiymat: unknown) => createHash('sha256').update(JSON.stringify(qiymat)).digest('hex').slice(0, 24);
+  const iz = `v2:${izOl({ master: malumot.master, qatorlar: malumot.qatorlar.map(({ moshina, brend, operator, lux, igna, rulon, kg, tartib }) => ({ moshina, brend, operator, lux, igna, rulon, kg, tartib })) })}`;
+  // Eski ko'rinishdagi iz (braklar qo'shilishidan oldin yuborilganlar uchun): faqat ko'rinish o'zgargani uchun qayta yuborilmasin
+  const izEski = izOl({
+    master: malumot.master,
+    qatorlar: malumot.qatorlar.filter((q) => q.rulon > 0).map(({ moshina, operator, rulon, kg, tartib }) => ({ moshina, operator, rulon, kg, tartib }))
+  });
   const kalit = `${HISOBOT_PREFIKSI}${sana}_${smenaQisqa(smenaTuri)}`;
   const mavjud = await prisma.tizimXotira.findUnique({ where: { kalit } });
   const yozuv = (mavjud?.qiymat ?? null) as HisobotYozuvi | null;
@@ -235,6 +261,8 @@ export async function smenaHisobotiniYuborish(sana: string, smenaTuri: string): 
   const eski = bandMi ? (yozuv?.oldingi ?? null) : yozuv;
   // Bir marta yuborilgan, raqamlar o'zgarmagan — qayta yuborilmaydi
   if (eski?.holat === 'yuborildi' && eski.iz === iz) return { holat: 'takror' };
+  // Xabar raqami saqlanmagan eski yozuv (almashtirib bo'lmaydi): raqamlari o'zgarmagan bo'lsa — yangi PDF yubormaymiz
+  if (eski?.holat === 'yuborildi' && typeof eski.xabarId !== 'number' && eski.iz === izEski) return { holat: 'takror' };
 
   // Navbatni "band qilish": bir vaqtda kelgan ikkinchi so'rov yubormaydi
   const bandQiymat: HisobotYozuvi = { iz, holat: 'yuborilmoqda', vaqt: toshkentVaqtMatni(), oldingi: eski };
