@@ -5,6 +5,7 @@ import { sanagaKunQoshish, toshkentSana } from '@/lib/sana';
 import { tungimi } from '@/lib/smena';
 import { moshinaRaqami } from '@/lib/moshina';
 import { SahifaSarlavhasi, SanaTanlash, Ogohlantirish, Korsatkich, BoshHolat, Tugma, Ikonka, cn } from '@/components/ui';
+import SanaQidiruvi from '@/components/SanaQidiruvi';
 
 const kgFormat = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
 
@@ -211,10 +212,10 @@ export default function ArxivSahifasi() {
     URL.revokeObjectURL(url);
   };
 
-  const SMENA_TANLOVI: { qiymat: SmenaTanlovi; nomi: string; ikonka?: 'quyosh' | 'oy' }[] = [
-    { qiymat: '', nomi: 'Ikkalasi' },
-    { qiymat: 'DEN', nomi: 'DEN', ikonka: 'quyosh' },
-    { qiymat: 'NOCH', nomi: 'NOCH', ikonka: 'oy' }
+  // DEN / NOCH: bosilsa faqat shu smena, yana bosilsa — ikkalasi (hech biri tanlanmagan bo'lsa ikkala smena ko'rinadi)
+  const SMENA_TANLOVI: { qiymat: 'DEN' | 'NOCH'; ikonka: 'quyosh' | 'oy' }[] = [
+    { qiymat: 'DEN', ikonka: 'quyosh' },
+    { qiymat: 'NOCH', ikonka: 'oy' }
   ];
 
   return (
@@ -235,30 +236,35 @@ export default function ArxivSahifasi() {
 
       {/* TANLASH: SANA + SMENA */}
       <div className="mb-4 flex flex-col gap-2.5 md:flex-row md:items-center print:hidden">
-        <SanaTanlash
-          sana={sana}
-          ozgartirish={(s) => tanlash(s, smena)}
-          oldingi={() => sana && tanlash(sanagaKunQoshish(sana, -1), smena)}
-          keyingi={() => sana && sana < bugun && tanlash(sanagaKunQoshish(sana, 1), smena)}
-          eng={bugun}
-          className="md:w-96"
-        />
-        <div className="grid grid-cols-3 gap-1 rounded-boshqaruv bg-sirt-2 p-1 md:w-80">
+        {/* Sana (‹ kun ›) va yonida lupa — sana bo'yicha qidirish */}
+        <div className="flex items-stretch gap-2 md:w-[26rem]">
+          <SanaTanlash
+            sana={sana}
+            ozgartirish={(s) => tanlash(s, smena)}
+            oldingi={() => sana && tanlash(sanagaKunQoshish(sana, -1), smena)}
+            keyingi={() => sana && sana < bugun && tanlash(sanagaKunQoshish(sana, 1), smena)}
+            eng={bugun}
+            className="flex-1 min-w-0"
+          />
+          {bugun && <SanaQidiruvi bugun={bugun} tanlash={(s) => tanlash(s, smena)} />}
+        </div>
+        <div className="grid grid-cols-2 gap-1 rounded-boshqaruv bg-sirt-2 p-1 md:w-56">
           {SMENA_TANLOVI.map((t) => {
             const tanlangan = smena === t.qiymat;
             return (
               <button
-                key={t.nomi}
+                key={t.qiymat}
                 type="button"
-                onClick={() => tanlash(sana, t.qiymat)}
+                onClick={() => tanlash(sana, tanlangan ? '' : t.qiymat)}
                 aria-pressed={tanlangan}
+                title={tanlangan ? 'Yana bosilsa — ikkala smena' : `Faqat ${t.qiymat}`}
                 className={cn(
                   'h-9 md:h-8 inline-flex items-center justify-center gap-1.5 rounded-[6px] text-sm transition-colors',
                   tanlangan ? 'bg-sirt border border-chiziq font-semibold text-matn shadow-sm' : 'text-matn-2 hover:text-matn'
                 )}
               >
-                {t.ikonka && <Ikonka nom={t.ikonka} className="w-4 h-4" />}
-                {t.nomi}
+                <Ikonka nom={t.ikonka} className="w-4 h-4" />
+                {t.qiymat}
               </button>
             );
           })}
