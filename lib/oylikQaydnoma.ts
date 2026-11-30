@@ -1,24 +1,25 @@
 // ============================================================
-// OYLIK TO'LOV QAYDNOMASI — boshliqning shaxsiy Telegramiga PDF
+// OYLIK TO'LOV QAYDNOMASI — adminning (boshqaruvchi) shaxsiy Telegramiga PDF
 // Har oyning 6-sanasi ertalab (oy qulflangandan keyin) o'tgan oy uchun bir marta yuboriladi.
 // Raqamlar Telegram botdagi hisob bilan bir xil (lib/oylikServer.ts + ishchiOyligi).
 // Rulon kanaliga HECH QACHON yuborilmaydi.
 // ============================================================
 import prisma from '@/lib/prisma';
 import { ishchiOyligi, pulFormat } from '@/lib/hisob';
-import { oldingiOy, toshkentOy, toshkentVaqtMatni } from '@/lib/sana';
+import { oldingiOy, toshkentVaqtMatni } from '@/lib/sana';
 import { oyYopilganmi } from '@/lib/oyQulfi';
 import { PdfSahifa, pdfYasash, pdfMatn, qisqartirish } from '@/lib/pdf';
 import { botTokeni, telegramgaYuborish } from '@/lib/hisobot';
 import { oyIshchilari, oylikManbalari } from '@/lib/oylikServer';
 
 // Faqat server uchun kalitlar (/api/xotira ularni qurilmalarga bermaydi va yozdirmaydi)
+// Qabul qiluvchi — admin. Kalit nomi eski ("boshliq") qoldirildi: mavjud ulanish saqlanadi.
 export const BOSHLIQ_KALITI = 'zavod_oylik_boshliq';
 export const YUBORILDI_PREFIKSI = 'zavod_oylik_yuborildi_'; // zavod_oylik_yuborildi_2026-12
 // Birinchi avtomatik qaydnoma: dekabr 2026 (noyabrdagi sinov ma'lumotlari yuborilmaydi)
 export const OYLIK_BOSHLANISH_OYI = '2026-12';
 
-// --- BOSHLIQ ---
+// --- ADMIN (qaydnomani oluvchi) ---
 export type Boshliq = { telefon: string; chatId?: number | string; ulanganVaqt?: string };
 
 // Telefon raqamning oxirgi 9 ta raqami (+998 90 123 45 67 -> 901234567)
@@ -43,7 +44,7 @@ async function boshliqniYozish(b: Boshliq) {
 
 export const boshliqUlanganmi = (b: Boshliq) => b.telefon.length === 9 && b.chatId !== undefined;
 
-// Sozlamalar: boshliq telefonini saqlash. Raqam o'zgarsa eski ulanish bekor bo'ladi (yangi odam qaytadan ulanadi).
+// Sozlamalar: admin telefonini saqlash. Raqam o'zgarsa eski ulanish bekor bo'ladi (yangi odam qaytadan ulanadi).
 export async function boshliqTelefoniniSaqlash(telefon: string): Promise<Boshliq> {
   const eski = await boshliqniOqish();
   const yangi: Boshliq = telefon === eski.telefon ? eski : { telefon };
@@ -51,7 +52,15 @@ export async function boshliqTelefoniniSaqlash(telefon: string): Promise<Boshliq
   return yangi;
 }
 
-// Bot: kimdir O'Z raqamini yubordi. Raqam Sozlamalardagi boshliq raqamiga mos bo'lsa — chatni eslab qolamiz.
+// Sozlamalar → "Uzish": Telegram ulanishi bekor qilinadi (raqam qoladi, keyin qaytadan ulash mumkin)
+export async function boshliqniUzish(): Promise<Boshliq> {
+  const b = await boshliqniOqish();
+  const yangi: Boshliq = { telefon: b.telefon };
+  await boshliqniYozish(yangi);
+  return yangi;
+}
+
+// Bot: kimdir O'Z raqamini yubordi. Raqam Sozlamalardagi admin raqamiga mos bo'lsa — chatni eslab qolamiz.
 export async function boshliqniUlash(tozaTel: string, chatId: number | string): Promise<boolean> {
   const b = await boshliqniOqish();
   if (b.telefon.length !== 9 || b.telefon !== tozaTel) return false;
@@ -59,7 +68,7 @@ export async function boshliqniUlash(tozaTel: string, chatId: number | string): 
   return true;
 }
 
-// Botning @nomi (Sozlamalardagi ulanish havolasi uchun: t.me/<nomi>?start=boshliq)
+// Botning @nomi (Sozlamalardagi "Telegramda ochish" havolasi uchun: t.me/<nomi>?start=admin)
 let botNomiKeshi: string | null = null;
 export async function botNomi(): Promise<string> {
   if (botNomiKeshi) return botNomiKeshi;
@@ -166,7 +175,6 @@ export type QaydnomaChizmasi = {
   qatorlar: QaydnomaQatori[];
   jami: QaydnomaJamlari;
   oldingi: { oy: string; jami: QaydnomaJamlari } | null; // null — solishtirish chiqmaydi
-  sinov: boolean;
   vaqt: string; // toshkentVaqtMatni(): "2026-12-06 08:00"
 };
 
@@ -233,7 +241,6 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   s.matn(CHAP, 44, sarlavhaMatni, { olcham: 17, qalin: true });
   const v = o.vaqt;
   s.matn(ONG, 40, `Tuzildi: ${v.slice(8, 10)}.${v.slice(5, 7)}.${v.slice(0, 4)} ${v.slice(11, 16)}`, { olcham: 9, rang: OCH_KULRANG, ong: true });
-  if (o.sinov) s.matn(ONG, 56, 'SINOV - taxminiy', { olcham: 10, qalin: true, rang: [0.85, 0.45, 0.05], ong: true });
 
   // 2. UMUMIY RAQAMLAR (4 ta)
   const kartalar: { nom: string; qiymat: string; yashil?: boolean }[] = [
@@ -348,34 +355,27 @@ export type QaydnomaNatijasi =
   | { holat: 'erta' | 'boshlanmagan' | 'oldin_yuborilgan' | 'ulanmagan' | 'sozlanmagan' | 'bosh'; oy: string }
   | { holat: 'xato'; oy: string; sabab: string };
 
-async function qaydnomaTayyorlash(oy: string, sinov: boolean): Promise<Uint8Array | null> {
+async function qaydnomaTayyorlash(oy: string): Promise<Uint8Array | null> {
   const joriy = await qaydnomaMalumoti(oy);
   if (joriy.qatorlar.length === 0) return null;
-  // Solishtirish: o'tgan oy ham haqiqiy ma'lumot bo'lsa (sinovda — o'tgan oyda ma'lumot bo'lsa)
+  // Solishtirish: o'tgan oy ham haqiqiy ma'lumot bo'lsa (birinchi oyda chiqmaydi)
   const oo = oldingiOy(oy);
   let oldingi: QaydnomaChizmasi['oldingi'] = null;
-  if (sinov || oo >= OYLIK_BOSHLANISH_OYI) {
+  if (oo >= OYLIK_BOSHLANISH_OYI) {
     const m = await qaydnomaMalumoti(oo);
     if (m.qatorlar.length > 0) oldingi = { oy: oo, jami: m.jami };
   }
-  return qaydnomaChizish({ oy, ...joriy, oldingi, sinov, vaqt: toshkentVaqtMatni() });
+  return qaydnomaChizish({ oy, ...joriy, oldingi, vaqt: toshkentVaqtMatni() });
 }
 
-async function yuborish(oy: string, sinov: boolean): Promise<QaydnomaNatijasi> {
+async function yuborish(oy: string): Promise<QaydnomaNatijasi> {
   const boshliq = await boshliqniOqish();
   if (!boshliqUlanganmi(boshliq)) return { holat: 'ulanmagan', oy };
   const token = await botTokeni();
   if (!token) return { holat: 'sozlanmagan', oy };
-  const pdf = await qaydnomaTayyorlash(oy, sinov);
+  const pdf = await qaydnomaTayyorlash(oy);
   if (!pdf) return { holat: 'bosh', oy };
-  const nom = oyToliqNomi(oy);
-  await telegramgaYuborish(
-    token,
-    String(boshliq.chatId),
-    pdf,
-    `Oylik_${oy}${sinov ? '_sinov' : ''}.pdf`,
-    sinov ? `${nom} oyligi (sinov)` : `${nom} oyligi tayyor`
-  );
+  await telegramgaYuborish(token, String(boshliq.chatId), pdf, `Oylik_${oy}.pdf`, `${oyToliqNomi(oy)} oyligi tayyor`);
   return { holat: 'yuborildi', oy };
 }
 
@@ -388,7 +388,7 @@ export async function oylikQaydnomasiniYuborish(bugun: string): Promise<Qaydnoma
   const belgi = YUBORILDI_PREFIKSI + oy;
   try {
     if (await prisma.tizimXotira.findUnique({ where: { kalit: belgi }, select: { kalit: true } })) return { holat: 'oldin_yuborilgan', oy };
-    const natija = await yuborish(oy, false);
+    const natija = await yuborish(oy);
     if (natija.holat === 'yuborildi') {
       const qiymat = { vaqt: new Date().toISOString() };
       await prisma.tizimXotira.upsert({ where: { kalit: belgi }, update: { qiymat }, create: { kalit: belgi, qiymat } });
@@ -396,17 +396,6 @@ export async function oylikQaydnomasiniYuborish(bugun: string): Promise<Qaydnoma
     return natija;
   } catch (err) {
     console.error('Oylik qaydnomani yuborib bo\'lmadi:', err);
-    return { holat: 'xato', oy, sabab: err instanceof Error ? err.message : String(err) };
-  }
-}
-
-// Sozlamalardagi "Sinov PDF" tugmasi: joriy oy bo'yicha, "SINOV" belgisi bilan (belgi qo'yilmaydi, xohlagancha)
-export async function sinovQaydnomasiniYuborish(): Promise<QaydnomaNatijasi> {
-  const oy = toshkentOy();
-  try {
-    return await yuborish(oy, true);
-  } catch (err) {
-    console.error('Sinov qaydnomani yuborib bo\'lmadi:', err);
     return { holat: 'xato', oy, sabab: err instanceof Error ? err.message : String(err) };
   }
 }

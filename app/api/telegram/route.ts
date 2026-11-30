@@ -11,7 +11,7 @@ const RAQAM_TUGMASI = {
   resize_keyboard: true
 };
 
-// Boshliq ulanishi (Sozlamalardagi havola: t.me/<bot>?start=boshliq) — istalgan kuni ishlaydi
+// Admin ulanishi (Sozlamalar → Telegram → "Telegramda ochish": t.me/<bot>?start=admin) — istalgan kuni ishlaydi
 const BOSHLIQ_TUGMASI = {
   keyboard: [[{ text: '📱 Raqamni yuborish', request_contact: true }]],
   resize_keyboard: true,
@@ -174,7 +174,7 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
-      // Boshliq: raqami Sozlamalardagiga mos bo'lsa — oylik qaydnoma shu chatga keladigan bo'ladi
+      // Admin: raqami Sozlamalardagiga mos bo'lsa — oylik qaydnoma shu chatga keladigan bo'ladi
       const boshliqTel = raqamniTozalash(contact.phone_number);
       if (boshliqTel.length === 9 && (await boshliqniUlash(boshliqTel, chatId))) {
         await telegramXabarYuborish(token, chatId, '✅ Ulandingiz. Har oy 6-sanada oylik qaydnoma shu yerga keladi.', { remove_keyboard: true });
@@ -219,9 +219,9 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    // 2-HOLAT: boshliq ulanish havolasi (/start boshliq) — raqam so'raymiz
+    // 2-HOLAT: admin ulanish havolasi (/start admin; eski havola /start boshliq ham) — raqam so'raymiz
     const matn = String(message.text ?? '').trim();
-    if (matn === '/start boshliq' || matn === '/boshliq') {
+    if (['/start admin', '/admin', '/start boshliq', '/boshliq'].includes(matn)) {
       await telegramXabarYuborish(token, chatId, 'Oylik qaydnoma uchun telefon raqamingizni yuboring:', BOSHLIQ_TUGMASI);
       return NextResponse.json({ ok: true });
     }

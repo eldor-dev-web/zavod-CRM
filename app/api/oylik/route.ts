@@ -2,28 +2,23 @@ import { NextRequest, NextResponse } from 'next/server';
 import { sorovRoli } from '@/lib/sessiya';
 import {
   boshliqniOqish,
+  boshliqniUzish,
   boshliqTelefoniniSaqlash,
   boshliqUlanganmi,
   botNomi,
-  sinovQaydnomasiniYuborish,
   telefonniTozalash,
   type Boshliq
 } from '@/lib/oylikQaydnoma';
 
-// OYLIK QAYDNOMA SOZLAMASI (faqat admin, Sozlamalar sahifasi)
-// GET  — boshliq telefoni, botga ulanganmi, ulanish havolasi uchun bot nomi
-// POST { amal: 'telefon', telefon } — boshliq telefonini saqlash (o'zgarsa eski ulanish bekor)
-// POST { amal: 'sinov' } — joriy oy bo'yicha "SINOV" PDF'ni boshliqqa yuborish
+// OYLIK QAYDNOMA: ADMIN TELEGRAMI (faqat admin, Sozlamalar → Telegram)
+// GET  — admin telefoni, botga ulanganmi, "Telegramda ochish" havolasi uchun bot nomi
+// POST { amal: 'telefon', telefon } — telefonni saqlash (o'zgarsa eski ulanish bekor)
+// POST { amal: 'uzish' } — Telegram ulanishini bekor qilish (raqam qoladi)
+// Qaydnomaning o'zi har oy 6-sanada avtomatik ketadi (/api/hisobot/kunlik).
 
 async function holat(b: Boshliq) {
   return { telefon: b.telefon, ulangan: boshliqUlanganmi(b), botNomi: await botNomi() };
 }
-
-const SINOV_XATOLARI: Record<string, string> = {
-  ulanmagan: 'Boshliq hali botga ulanmagan',
-  sozlanmagan: 'Telegram bot sozlanmagan',
-  bosh: 'Bu oyda hisoblanadigan oylik yo\'q'
-};
 
 export async function GET(req: NextRequest) {
   if ((await sorovRoli(req)) !== 'admin') return NextResponse.json({ xato: 'Faqat admin uchun' }, { status: 403 });
@@ -41,12 +36,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json(await holat(await boshliqTelefoniniSaqlash(telefon)));
   }
 
-  if (body?.amal === 'sinov') {
-    const natija = await sinovQaydnomasiniYuborish();
-    if (natija.holat === 'yuborildi') return NextResponse.json({ ok: true });
-    const xato = natija.holat === 'xato' ? 'Telegramga yuborib bo\'lmadi' : SINOV_XATOLARI[natija.holat] || 'Yuborib bo\'lmadi';
-    return NextResponse.json({ xato }, { status: 400 });
-  }
+  if (body?.amal === 'uzish') return NextResponse.json(await holat(await boshliqniUzish()));
 
   return NextResponse.json({ xato: 'Noma\'lum amal' }, { status: 400 });
 }
