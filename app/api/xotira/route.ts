@@ -54,6 +54,8 @@ export async function GET(req: NextRequest) {
           { NOT: { kalit: { startsWith: 'zavod_smena_' } } },
           // Smena hisobotlari qachon yuborilgani — faqat server uchun
           { NOT: { kalit: { startsWith: 'zavod_hisobot_' } } },
+          // Oylik qaydnoma: boshliqning Telegram chati va yuborilgan oylar — faqat server uchun
+          { NOT: { kalit: { startsWith: 'zavod_oylik_' } } },
           // Davomat oyma-oy /api/davomat?oy= orqali olinadi; eski umumiy yozuv — faqat zaxira
           { NOT: { kalit: { startsWith: 'zavod_davomat_' } } },
           { NOT: { kalit: 'zavod_xodim_davomati' } },
@@ -93,7 +95,7 @@ export async function POST(req: NextRequest) {
     if (oy && oyYopilganmi(oy, toshkentSana())) {
       return NextResponse.json({ xato: 'Oy yopilgan — o\'zgartirib bo\'lmaydi' }, { status: 403 });
     }
-    if (kalit === 'zavod_bot_sorovlar' || kalit === 'zavod_joriy_smena' || kalit === 'zavod_rad_etilganlar' || kalit.startsWith('zavod_hisobot_')) {
+    if (kalit === 'zavod_bot_sorovlar' || kalit === 'zavod_joriy_smena' || kalit === 'zavod_rad_etilganlar' || kalit.startsWith('zavod_hisobot_') || kalit.startsWith('zavod_oylik_')) {
       return NextResponse.json({ ok: true, eslatma: 'Bot ma\'lumoti' }, { status: 200 });
     }
     if (kalit === PIN_KALITI) {

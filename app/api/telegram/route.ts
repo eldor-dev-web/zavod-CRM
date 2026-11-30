@@ -1,23 +1,8 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { oyDavomati } from '@/lib/davomatServer';
-import { oyBraklari } from '@/lib/braklarServer';
-import {
-  avansQatorlari,
-  ishchiOyligi,
-  jsonOchish,
-  KALIT,
-  pulFormat,
-  son,
-  STANDART_BRAK_STAVKALARI,
-  STANDART_LAVOZIMLAR,
-  STANDART_OPERATOR_QOSHIMCHA,
-  faolIshchilar,
-  oySozlamasi,
-  type Ishchi,
-  type OylikManbalari,
-  type SozlamaTarixi
-} from '@/lib/hisob';
+import { avansQatorlari, ishchiOyligi, pulFormat, type Ishchi } from '@/lib/hisob';
+import { oyIshchilari, oylikManbalari, xotiradanOlish } from '@/lib/oylikServer';
+import { boshliqniUlash } from '@/lib/oylikQaydnoma';
 import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
 
 // Raqam so'raydigan doimiy tugma (har safar bosib oylikni ko'rish mumkin)
@@ -26,16 +11,12 @@ const RAQAM_TUGMASI = {
   resize_keyboard: true
 };
 
-// Bazadan o'qish. Brauzer ma'lumotlarni matn ko'rinishida saqlaydi, shuning uchun jsonOchish bilan ochamiz.
-async function xotiradanOlish<T>(kalit: string, standart: T): Promise<T> {
-  try {
-    const qator = await prisma.tizimXotira.findUnique({ where: { kalit } });
-    return jsonOchish<T>(qator?.qiymat, standart);
-  } catch (err) {
-    console.error(`Bazadan o'qib bo'lmadi (${kalit}):`, err);
-    return standart;
-  }
-}
+// Boshliq ulanishi (Sozlamalardagi havola: t.me/<bot>?start=boshliq) — istalgan kuni ishlaydi
+const BOSHLIQ_TUGMASI = {
+  keyboard: [[{ text: '📱 Raqamni yuborish', request_contact: true }]],
+  resize_keyboard: true,
+  one_time_keyboard: true
+};
 
 // Telefon raqamning oxirgi 9 ta raqami (+998 90 123 45 67 -> 901234567)
 function raqamniTozalash(tel: unknown) {
@@ -63,40 +44,6 @@ async function telegramXabarYuborish(token: string, chatId: number | string, tex
   } catch (err) {
     console.error('Telegramga ulanib bo\'lmadi:', err);
   }
-}
-
-async function oyIshchilari(oy: string): Promise<Ishchi[]> {
-  return faolIshchilar(await xotiradanOlish<unknown>(KALIT.ishchilar(oy), []));
-}
-
-async function oylikManbalari(oy: string): Promise<OylikManbalari> {
-  const [davomat, lavozimlar, qoshimcha, brakJadvali, brakStavkalari, eslatmalar, tarix] = await Promise.all([
-    oyDavomati(oy).catch(() => ({})), // davomat har oy alohida (lib/davomatServer.ts)
-    xotiradanOlish(KALIT.lavozimlar, STANDART_LAVOZIMLAR),
-    xotiradanOlish<unknown>(KALIT.operatorQoshimcha, STANDART_OPERATOR_QOSHIMCHA),
-    // Braklar smenalardan hisoblanadi (Braklar sahifasi bilan bir xil)
-    oyBraklari(oy).then((b) => b.jadval).catch(() => ({})),
-    xotiradanOlish(KALIT.brakStavkalari, STANDART_BRAK_STAVKALARI),
-    xotiradanOlish<unknown>(KALIT.eslatmalar(oy), ''),
-    xotiradanOlish<SozlamaTarixi>(KALIT.sozlamaTarixi, {})
-  ]);
-  // Shu oyda amal qilgan sozlamalar (o'tgan oylar eski stavka bilan)
-  const oySozlama = oySozlamasi(
-    oy,
-    {
-      lavozimlar: Array.isArray(lavozimlar) ? lavozimlar : STANDART_LAVOZIMLAR,
-      operatorQoshimcha: qoshimcha === null || qoshimcha === '' ? STANDART_OPERATOR_QOSHIMCHA : son(qoshimcha),
-      brakStavkalari: { ...STANDART_BRAK_STAVKALARI, ...brakStavkalari }
-    },
-    tarix
-  );
-  return {
-    davomat,
-    ...oySozlama,
-    brakJadvali,
-    eslatmalar: String(eslatmalar ?? ''),
-    ismlar: (await oyIshchilari(oy)).map((i) => String(i.ism ?? '').trim()).filter(Boolean)
-  };
 }
 
 // Oy nomlari (o'zbekcha)
@@ -227,6 +174,13 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
+      // Boshliq: raqami Sozlamalardagiga mos bo'lsa — oylik qaydnoma shu chatga keladigan bo'ladi
+      const boshliqTel = raqamniTozalash(contact.phone_number);
+      if (boshliqTel.length === 9 && (await boshliqniUlash(boshliqTel, chatId))) {
+        await telegramXabarYuborish(token, chatId, '✅ Ulandingiz. Har oy 6-sanada oylik qaydnoma shu yerga keladi.', { remove_keyboard: true });
+        return NextResponse.json({ ok: true });
+      }
+
       // Hisobot faqat oyning 1–5 kunlari
       if (!ochiq) {
         await telegramXabarYuborish(token, chatId, yopiqMatn, { remove_keyboard: true });
@@ -265,7 +219,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    // 2-HOLAT: /start yoki boshqa har qanday xabar
+    // 2-HOLAT: boshliq ulanish havolasi (/start boshliq) — raqam so'raymiz
+    const matn = String(message.text ?? '').trim();
+    if (matn === '/start boshliq' || matn === '/boshliq') {
+      await telegramXabarYuborish(token, chatId, 'Oylik qaydnoma uchun telefon raqamingizni yuboring:', BOSHLIQ_TUGMASI);
+      return NextResponse.json({ ok: true });
+    }
+
+    // 3-HOLAT: /start yoki boshqa har qanday xabar
     if (!ochiq) {
       await telegramXabarYuborish(token, chatId, yopiqMatn, { remove_keyboard: true });
       return NextResponse.json({ ok: true });

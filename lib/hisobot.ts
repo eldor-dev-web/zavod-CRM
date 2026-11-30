@@ -159,7 +159,7 @@ export function pdfChizish(o: { sana: string; smena: string; master: string; qat
   return pdfYasash(sahifalar);
 }
 
-async function telegramgaYuborish(token: string, chatId: string, pdf: Uint8Array, faylNomi: string, izoh: string) {
+export async function telegramgaYuborish(token: string, chatId: string, pdf: Uint8Array, faylNomi: string, izoh: string) {
   const forma = new FormData();
   forma.append('chat_id', chatId);
   forma.append('caption', izoh);

@@ -56,6 +56,14 @@ export class PdfSahifa {
   amallar: string[] = [];
   static BALANDLIK = 842;
   static KENGLIK = 595;
+  // Shu sahifaning o'lchami: oddiy (tik) A4 yoki yotiq A4 (842 x 595)
+  kenglik: number;
+  balandlik: number;
+
+  constructor(yotiq = false) {
+    this.kenglik = yotiq ? PdfSahifa.BALANDLIK : PdfSahifa.KENGLIK;
+    this.balandlik = yotiq ? PdfSahifa.KENGLIK : PdfSahifa.BALANDLIK;
+  }
 
   matn(x: number, y: number, matn: string, o: { olcham?: number; qalin?: boolean; rang?: Rang; ong?: boolean } = {}) {
     const olcham = o.olcham ?? 10;
@@ -63,19 +71,25 @@ export class PdfSahifa {
     const xx = o.ong ? x - matnKengligi(toza, olcham, o.qalin) : x;
     const [r, g, b] = o.rang ?? [0.1, 0.12, 0.16];
     this.amallar.push(
-      `BT /${o.qalin ? 'F2' : 'F1'} ${olcham} Tf ${r} ${g} ${b} rg ${xx.toFixed(2)} ${(PdfSahifa.BALANDLIK - y).toFixed(2)} Td (${qochirish(toza)}) Tj ET`
+      `BT /${o.qalin ? 'F2' : 'F1'} ${olcham} Tf ${r} ${g} ${b} rg ${xx.toFixed(2)} ${(this.balandlik - y).toFixed(2)} Td (${qochirish(toza)}) Tj ET`
     );
   }
 
   tortburchak(x: number, y: number, w: number, h: number, rang: Rang) {
     const [r, g, b] = rang;
-    this.amallar.push(`${r} ${g} ${b} rg ${x} ${(PdfSahifa.BALANDLIK - y - h).toFixed(2)} ${w} ${h} re f`);
+    this.amallar.push(`${r} ${g} ${b} rg ${x} ${(this.balandlik - y - h).toFixed(2)} ${w} ${h} re f`);
   }
 
   chiziq(x1: number, y: number, x2: number, rang: Rang = [0.85, 0.87, 0.9], qalinlik = 0.6) {
     const [r, g, b] = rang;
-    const yy = (PdfSahifa.BALANDLIK - y).toFixed(2);
+    const yy = (this.balandlik - y).toFixed(2);
     this.amallar.push(`${r} ${g} ${b} RG ${qalinlik} w ${x1} ${yy} m ${x2} ${yy} l S`);
+  }
+
+  // Tik chiziq (jadval ustunlari orasiga)
+  tikChiziq(x: number, y1: number, y2: number, rang: Rang = [0.85, 0.87, 0.9], qalinlik = 0.6) {
+    const [r, g, b] = rang;
+    this.amallar.push(`${r} ${g} ${b} RG ${qalinlik} w ${x} ${(this.balandlik - y1).toFixed(2)} m ${x} ${(this.balandlik - y2).toFixed(2)} l S`);
   }
 }
 
@@ -95,7 +109,7 @@ export function pdfYasash(sahifalar: PdfSahifa[]): Uint8Array {
     qosh(`<< /Length ${Buffer.byteLength(oqim, 'latin1')} >>\nstream\n${oqim}\nendstream`);
     const oqimRaqami = obyektlar.length;
     qosh(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${PdfSahifa.KENGLIK} ${PdfSahifa.BALANDLIK}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${oqimRaqami} 0 R >>`
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 ${s.kenglik} ${s.balandlik}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents ${oqimRaqami} 0 R >>`
     );
     sahifaRaqamlari.push(obyektlar.length);
   });
