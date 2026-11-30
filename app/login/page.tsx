@@ -74,7 +74,7 @@ export default function LoginSahifasi() {
     'h-16 rounded-karta bg-sirt-2 hover:bg-chiziq active:scale-95 text-2xl font-semibold text-matn flex items-center justify-center transition disabled:opacity-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-asosiy/40';
 
   return (
-    <div className="min-h-[calc(100dvh-6rem)] md:min-h-[calc(100dvh-4rem)] w-full flex items-center justify-center select-none">
+    <div className="min-h-[calc(100dvh-2.75rem)] md:min-h-[calc(100dvh-3.5rem)] w-full flex items-center justify-center select-none">
       <div className="bg-sirt border border-chiziq rounded-oyna shadow-sm w-full max-w-sm px-6 py-8 sm:px-8 sm:py-10 flex flex-col items-center">
         {/* LOGO VA SARLAVHA */}
         <div className="w-14 h-14 bg-asosiy rounded-karta flex items-center justify-center text-white text-2xl font-bold">Z</div>

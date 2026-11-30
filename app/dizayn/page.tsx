@@ -50,7 +50,6 @@ export default function DizaynSahifasi() {
     <div className="max-w-5xl mx-auto space-y-6">
       <SahifaSarlavhasi
         sarlavha="Dizayn namunasi"
-        izoh="Yangi uslubning barcha qismlari. Telefon va kompyuterda ochib ko'ring."
         amallar={
           <>
             <Tugma ikonka="yuklab">Ikkinchi</Tugma>

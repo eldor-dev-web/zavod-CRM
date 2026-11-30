@@ -290,17 +290,7 @@ export default function AsosiyPanelSahifasi() {
 
   return (
     <div>
-      <SahifaSarlavhasi
-        sarlavha={
-          <span className="flex items-center gap-2.5">
-            Asosiy panel
-            <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full bg-yaxshi-och text-yaxshi text-xs font-semibold">
-              <span className="w-1.5 h-1.5 rounded-full bg-yaxshi animate-pulse" />
-              Jonli
-            </span>
-          </span>
-        }
-      />
+      <SahifaSarlavhasi sarlavha="Asosiy panel" />
 
       {/* 1. BUGUN + OY KO'RSATKICHLARI */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-3 md:gap-4 mb-3 md:mb-4">

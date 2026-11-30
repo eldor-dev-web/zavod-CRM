@@ -37,7 +37,7 @@ export default function RootLayout({
         
         {/* O'ng tomonda asosiy oyna */}
         <main className="flex-1 min-w-0 overflow-y-auto bg-fon">
-          <div className="mx-auto w-full max-w-[1600px] px-4 pt-16 pb-8 md:px-8 md:pt-8">{children}</div>
+          <div className="mx-auto w-full max-w-[1600px] px-4 pt-3 pb-8 md:px-8 md:pt-6">{children}</div>
         </main>
       </body>
     </html>
