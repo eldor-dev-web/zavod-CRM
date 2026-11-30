@@ -234,9 +234,12 @@ export default function Sidebar() {
 
         {/* KO'RINISH (yorug' / qorong'u), PROFIL VA CHIQISH */}
         <div className="shrink-0 p-3 border-t border-white/10">
-          <div className={keng ? 'mb-3' : 'mb-2 flex justify-center'}>
-            <RejimTanlash keng={keng} yorliqKorsat={yorliqKorsat} yorliqYopish={() => setYorliq(null)} />
-          </div>
+          {/* Yorug' / qorong'u — faqat menyu ochiq bo'lganda (yig'ilgan menyu toza turadi) */}
+          {keng && (
+            <div className="mb-3">
+              <RejimTanlash />
+            </div>
+          )}
           <div className={`flex items-center ${keng ? 'justify-between gap-2' : 'flex-col gap-2'}`}>
             <div
               className="flex items-center gap-2.5 min-w-0"
