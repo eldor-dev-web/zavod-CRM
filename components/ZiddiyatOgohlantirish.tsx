@@ -19,7 +19,7 @@ export default function ZiddiyatOgohlantirish({ tur, kalit }: { tur: 'avans' | '
   return (
     <div className="mb-4 space-y-2">
       {royxat.map((z) => (
-        <div key={z.id} role="alert" className="rounded-karta border border-rose-300 bg-xato-och px-4 py-3">
+        <div key={z.id} role="alert" className="rounded-karta border border-rose-300 dark:border-rose-900/60 bg-xato-och px-4 py-3">
           <div className="flex gap-2.5">
             <Ikonka nom="ogohlantirish" className="mt-0.5 h-5 w-5 shrink-0 text-xato" />
             <div className="min-w-0 flex-1">

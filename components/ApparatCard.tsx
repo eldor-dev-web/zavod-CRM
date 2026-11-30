@@ -379,7 +379,7 @@ export default function ApparatCard({
             royxat={operatorlarList}
             ochiq={infoOchiq}
             yuklash={operatorlarniYuklash}
-            className="w-full h-8 bg-transparent text-base md:text-sm font-semibold text-asosiy outline-none placeholder:text-indigo-300 placeholder:font-normal disabled:text-asosiy truncate"
+            className="w-full h-8 bg-transparent text-base md:text-sm font-semibold text-asosiy outline-none placeholder:text-indigo-300 dark:placeholder:text-indigo-400/60 placeholder:font-normal disabled:text-asosiy truncate"
           />
         </label>
         {(
@@ -439,7 +439,7 @@ export default function ApparatCard({
                     onBlur={() => handleKgBlur(idx)}
                     placeholder={yangi ? '+ kg' : ''}
                     aria-label={`${idx + 1}-rulon kg`}
-                    className="w-full h-11 px-0.5 text-center text-base font-bold tabular-nums text-yaxshi bg-transparent outline-none placeholder:font-semibold placeholder:text-yaxshi/70 focus:bg-emerald-100 disabled:text-yaxshi"
+                    className="w-full h-11 px-0.5 text-center text-base font-bold tabular-nums text-yaxshi bg-transparent outline-none placeholder:font-semibold placeholder:text-yaxshi/70 focus:bg-emerald-100 dark:focus:bg-emerald-950 disabled:text-yaxshi"
                   />
                 </td>
                 {nuqsonTurlari.map((n) => {

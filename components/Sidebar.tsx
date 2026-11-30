@@ -3,6 +3,7 @@ import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
 import { Ikonka, type IkonkaNomi } from '@/components/ui';
+import RejimTanlash from '@/components/RejimTanlash';
 
 type MenyuBandi = { nomi: string; manzil: string; ruxsat: string[]; ikonka: IkonkaNomi };
 
@@ -231,8 +232,11 @@ export default function Sidebar() {
           ))}
         </nav>
 
-        {/* PROFIL VA CHIQISH */}
+        {/* KO'RINISH (yorug' / qorong'u), PROFIL VA CHIQISH */}
         <div className="shrink-0 p-3 border-t border-white/10">
+          <div className={keng ? 'mb-3' : 'mb-2 flex justify-center'}>
+            <RejimTanlash keng={keng} yorliqKorsat={yorliqKorsat} yorliqYopish={() => setYorliq(null)} />
+          </div>
           <div className={`flex items-center ${keng ? 'justify-between gap-2' : 'flex-col gap-2'}`}>
             <div
               className="flex items-center gap-2.5 min-w-0"

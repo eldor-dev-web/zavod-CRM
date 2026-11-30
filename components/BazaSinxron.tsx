@@ -30,7 +30,7 @@ function QizilXabar({ sarlavha, matn, tugma }: { sarlavha: string; matn: string;
   return (
     <div
       role="alert"
-      className="fixed bottom-4 left-4 right-4 z-50 rounded-karta border border-rose-300 bg-xato-och px-4 py-3 shadow-lg sm:left-auto sm:max-w-md print:hidden"
+      className="fixed bottom-4 left-4 right-4 z-50 rounded-karta border border-rose-300 dark:border-rose-900/60 bg-xato-och px-4 py-3 shadow-lg sm:left-auto sm:max-w-md print:hidden"
     >
       <div className="flex gap-2.5">
         <Ikonka nom="ogohlantirish" className="mt-0.5 h-5 w-5 shrink-0 text-xato" />
@@ -185,7 +185,7 @@ export default function BazaSinxron() {
     return (
       <div
         role="status"
-        className="fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)] rounded-karta border border-amber-200 bg-diqqat-och px-3.5 py-2.5 text-sm text-diqqat shadow-lg print:hidden"
+        className="fixed bottom-4 right-4 z-50 max-w-[calc(100vw-2rem)] rounded-karta border border-amber-200 dark:border-amber-900/60 bg-diqqat-och px-3.5 py-2.5 text-sm text-diqqat shadow-lg print:hidden"
       >
         <p className="font-semibold">{holat.yuborilmoqda ? 'Bazaga yuborilmoqda...' : 'Baza ulanmagan'}</p>
         <p className="mt-0.5 text-xs">{holat.kutmoqda} ta o&apos;zgarish shu qurilmada saqlangan, baza ulanganda o&apos;zi yuboriladi</p>
@@ -197,7 +197,7 @@ export default function BazaSinxron() {
     return (
       <div
         role="status"
-        className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-karta border border-emerald-200 bg-yaxshi-och px-3.5 py-2.5 text-sm font-semibold text-yaxshi shadow-lg print:hidden"
+        className="fixed bottom-4 right-4 z-50 inline-flex items-center gap-2 rounded-karta border border-emerald-200 dark:border-emerald-900/60 bg-yaxshi-och px-3.5 py-2.5 text-sm font-semibold text-yaxshi shadow-lg print:hidden"
       >
         <Ikonka nom="tasdiq" className="h-4 w-4" />
         Barcha o&apos;zgarishlar bazaga saqlandi

@@ -4,11 +4,11 @@ import { cn } from './cn';
 
 type Tur = 'diqqat' | 'malumot' | 'xato' | 'oddiy' | 'yaxshi';
 const TURLAR: Record<Tur, { klass: string; ikonka: IkonkaNomi }> = {
-  diqqat: { klass: 'bg-diqqat-och border-amber-200 text-diqqat', ikonka: 'soat' },
-  malumot: { klass: 'bg-asosiy-och border-indigo-200 text-asosiy', ikonka: 'malumot' },
-  xato: { klass: 'bg-xato-och border-rose-200 text-xato', ikonka: 'ogohlantirish' },
+  diqqat: { klass: 'bg-diqqat-och border-amber-200 dark:border-amber-900/60 text-diqqat', ikonka: 'soat' },
+  malumot: { klass: 'bg-asosiy-och border-indigo-200 dark:border-indigo-900/60 text-asosiy', ikonka: 'malumot' },
+  xato: { klass: 'bg-xato-och border-rose-200 dark:border-rose-900/60 text-xato', ikonka: 'ogohlantirish' },
   oddiy: { klass: 'bg-sirt-2 border-chiziq text-matn-2', ikonka: 'qulf' },
-  yaxshi: { klass: 'bg-yaxshi-och border-emerald-200 text-yaxshi', ikonka: 'tasdiq' }
+  yaxshi: { klass: 'bg-yaxshi-och border-emerald-200 dark:border-emerald-900/60 text-yaxshi', ikonka: 'tasdiq' }
 };
 
 // Sahifa ichidagi ogohlantirish qatori: ikonka + matn + (ixtiyoriy) amallar. Hamma joyda bir xil ko'rinish.

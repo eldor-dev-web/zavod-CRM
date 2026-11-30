@@ -48,7 +48,7 @@ export default function SmenaFormasi({
             onClick={yakunlashniOchish}
             title={tugmalarOchiq ? 'Smenani yakunlash' : undefined}
             className={`w-full h-11 md:h-10 px-3 rounded-boshqaruv flex items-center justify-between gap-2 text-sm font-semibold transition disabled:cursor-default ${
-              tun ? 'bg-noch text-white' : 'bg-den-och text-diqqat border border-amber-200'
+              tun ? 'bg-noch text-white' : 'bg-den-och text-diqqat border border-amber-200 dark:border-amber-900/60'
             } ${tugmalarOchiq ? 'hover:brightness-95 active:scale-[0.98]' : ''}`}
           >
             <span className="flex items-center gap-2">
