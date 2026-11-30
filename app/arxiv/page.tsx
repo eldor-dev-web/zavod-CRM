@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import { arxivCsv, mahalliySmenaniOgirish, NUQSON_TURLARI, smenaJamisi, type ArxivSmena } from '@/lib/arxiv';
 import { sanagaKunQoshish, toshkentSana } from '@/lib/sana';
 import { tungimi } from '@/lib/smena';
+import { moshinaRaqami } from '@/lib/moshina';
 import { SahifaSarlavhasi, SanaTanlash, Ogohlantirish, Korsatkich, BoshHolat, Tugma, Ikonka, cn } from '@/components/ui';
 
 const kgFormat = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
@@ -35,6 +36,27 @@ function mahalliyArxiv(sana: string, smena: string): ArxivSmena[] {
     .filter((s) => s.sana === sana && (!smena || s.smena.includes(smena)))
     .sort((a, b) => Number(tungimi(a.smena)) - Number(tungimi(b.smena)));
 }
+
+type SmenaTanlovi = '' | 'DEN' | 'NOCH';
+
+// Tanlov sahifa manzilida turadi: /arxiv?sana=2026-11-20&smena=NOCH (yangilansa ham qoladi).
+// Sana yo'q yoki noto'g'ri bo'lsa — bugun; kelajak sanasi ham bugunga tushiriladi.
+function manzildanOqish(bugun: string): { sana: string; smena: SmenaTanlovi } {
+  const p = new URLSearchParams(window.location.search);
+  const s = p.get('sana') || '';
+  const sm = p.get('smena');
+  return {
+    sana: /^\d{4}-\d{2}-\d{2}$/.test(s) && s <= bugun ? s : bugun,
+    smena: sm === 'DEN' || sm === 'NOCH' ? sm : ''
+  };
+}
+
+// Noyob moshinalar: bir moshina bir necha zakazda ishlagan bo'lsa ham bitta (raqamsiz karta — alohida sanaladi)
+const moshinaKalitlari = (s: ArxivSmena) =>
+  s.moshinalar.map((m, i) => {
+    const n = moshinaRaqami(m.raqam);
+    return n ? `n${n}` : `${s.smena}#${i}`;
+  });
 
 // Bitta moshina: Rulonlardagi tik jadval ko'rinishi (faqat o'qish uchun)
 function ArxivMoshina({ m }: { m: ArxivSmena['moshinalar'][number] }) {
@@ -112,12 +134,30 @@ function ArxivMoshina({ m }: { m: ArxivSmena['moshinalar'][number] }) {
 }
 
 export default function ArxivSahifasi() {
-  // Bugungi sana faqat brauzerda olinadi (sahifa yig'ilayotganda vaqtni o'qish taqiqlangan — cacheComponents)
-  const [sana, setSana] = useState('');
+  // Bugungi sana va manzil faqat brauzerda o'qiladi (sahifa yig'ilayotganda vaqtni o'qish taqiqlangan — cacheComponents)
+  const [tanlov, setTanlov] = useState<{ bugun: string; sana: string; smena: SmenaTanlovi }>({ bugun: '', sana: '', smena: '' });
+  const { bugun, sana, smena } = tanlov;
   useEffect(() => {
-    setSana(toshkentSana());
+    const b = toshkentSana();
+    setTanlov({ bugun: b, ...manzildanOqish(b) });
+    // Brauzerning "orqaga / oldinga" tugmalari — manzildagi kunga qaytamiz
+    const qaytish = () => {
+      const b2 = toshkentSana();
+      setTanlov({ bugun: b2, ...manzildanOqish(b2) });
+    };
+    window.addEventListener('popstate', qaytish);
+    return () => window.removeEventListener('popstate', qaytish);
   }, []);
-  const [smena, setSmena] = useState<'' | 'DEN' | 'NOCH'>('');
+
+  // Kun yoki smena tanlandi: ekranga va sahifa manziliga ("orqaga" tugmasi oldingi ko'rilgan kunga qaytaradi)
+  const tanlash = (yangiSana: string, yangiSmena: SmenaTanlovi) => {
+    const s = bugun && yangiSana > bugun ? bugun : yangiSana; // kelajakdagi kun yo'q
+    if (!s || (s === sana && yangiSmena === smena)) return;
+    setTanlov({ bugun, sana: s, smena: yangiSmena });
+    const p = new URLSearchParams({ sana: s });
+    if (yangiSmena) p.set('smena', yangiSmena);
+    window.history.pushState(null, '', `${window.location.pathname}?${p}`);
+  };
 
   const [smenalar, setSmenalar] = useState<ArxivSmena[]>([]);
   const [yuklanmoqda, setYuklanmoqda] = useState(false);
@@ -152,12 +192,14 @@ export default function ArxivSahifasi() {
       smenalar.reduce(
         (acc, s) => {
           const j = smenaJamisi(s);
-          return { kg: acc.kg + j.kg, rulon: acc.rulon + j.rulon, moshina: acc.moshina + s.moshinalar.length };
+          return { kg: acc.kg + j.kg, rulon: acc.rulon + j.rulon };
         },
-        { kg: 0, rulon: 0, moshina: 0 }
+        { kg: 0, rulon: 0 }
       ),
     [smenalar]
   );
+  // Kun bo'yicha noyob moshinalar: bir moshina ikki zakazda yoki ikkala smenada ishlagan bo'lsa ham bitta
+  const noyobMoshinalar = useMemo(() => new Set(smenalar.flatMap(moshinaKalitlari)).size, [smenalar]);
 
   const excelgaYuklash = () => {
     const blob = new Blob([arxivCsv(smenalar)], { type: 'text/csv;charset=utf-8' });
@@ -169,7 +211,7 @@ export default function ArxivSahifasi() {
     URL.revokeObjectURL(url);
   };
 
-  const SMENA_TANLOVI: { qiymat: '' | 'DEN' | 'NOCH'; nomi: string; ikonka?: 'quyosh' | 'oy' }[] = [
+  const SMENA_TANLOVI: { qiymat: SmenaTanlovi; nomi: string; ikonka?: 'quyosh' | 'oy' }[] = [
     { qiymat: '', nomi: 'Ikkalasi' },
     { qiymat: 'DEN', nomi: 'DEN', ikonka: 'quyosh' },
     { qiymat: 'NOCH', nomi: 'NOCH', ikonka: 'oy' }
@@ -195,9 +237,10 @@ export default function ArxivSahifasi() {
       <div className="mb-4 flex flex-col gap-2.5 md:flex-row md:items-center print:hidden">
         <SanaTanlash
           sana={sana}
-          ozgartirish={setSana}
-          oldingi={() => sana && setSana(sanagaKunQoshish(sana, -1))}
-          keyingi={() => sana && setSana(sanagaKunQoshish(sana, 1))}
+          ozgartirish={(s) => tanlash(s, smena)}
+          oldingi={() => sana && tanlash(sanagaKunQoshish(sana, -1), smena)}
+          keyingi={() => sana && sana < bugun && tanlash(sanagaKunQoshish(sana, 1), smena)}
+          eng={bugun}
           className="md:w-96"
         />
         <div className="grid grid-cols-3 gap-1 rounded-boshqaruv bg-sirt-2 p-1 md:w-80">
@@ -207,7 +250,7 @@ export default function ArxivSahifasi() {
               <button
                 key={t.nomi}
                 type="button"
-                onClick={() => setSmena(t.qiymat)}
+                onClick={() => tanlash(sana, t.qiymat)}
                 aria-pressed={tanlangan}
                 className={cn(
                   'h-9 md:h-8 inline-flex items-center justify-center gap-1.5 rounded-[6px] text-sm transition-colors',
@@ -232,7 +275,7 @@ export default function ArxivSahifasi() {
       <div className="mb-4 grid grid-cols-3 gap-2 md:gap-3">
         <Korsatkich ixcham nomi="Jami kg" qiymat={kgFormat(jami.kg)} />
         <Korsatkich ixcham nomi="Rulonlar" qiymat={jami.rulon} />
-        <Korsatkich ixcham nomi="Moshinalar" qiymat={jami.moshina} />
+        <Korsatkich ixcham nomi="Moshinalar" qiymat={noyobMoshinalar} />
       </div>
 
       {/* NATIJA */}
@@ -240,7 +283,11 @@ export default function ArxivSahifasi() {
         <div className="rounded-karta border border-chiziq bg-sirt p-10 text-center text-sm text-matn-3">Yuklanmoqda...</div>
       ) : smenalar.length === 0 ? (
         <div className="rounded-karta border border-chiziq bg-sirt">
-          <BoshHolat ikonka="arxiv" sarlavha={`Bu sanada ${smena ? `${smena} smenasi` : 'smena'} topilmadi`} izoh="‹ › tugmalari bilan boshqa kunni tanlab ko'ring" />
+          <BoshHolat
+            ikonka="arxiv"
+            sarlavha={smena ? `Bu kunda ${smena} smenasi yo'q` : "Bu kunda smena yo'q"}
+            izoh="Dam olish kuni yoki ma'lumot kiritilmagan"
+          />
         </div>
       ) : (
         <div className="space-y-4">
@@ -261,7 +308,7 @@ export default function ArxivSahifasi() {
                       {tungi ? 'NOCH' : 'DEN'}
                     </span>
                     <span className="text-sm text-matn-2 tabular-nums">
-                      {s.moshinalar.length} moshina · {j.rulon} rulon · <b className="font-semibold text-yaxshi">{kgFormat(j.kg)} kg</b>
+                      {new Set(moshinaKalitlari(s)).size} moshina · {j.rulon} rulon · <b className="font-semibold text-yaxshi">{kgFormat(j.kg)} kg</b>
                     </span>
                   </div>
                   <p className="mt-1.5 text-xs md:text-sm text-matn-2">
