@@ -4,11 +4,15 @@ import { smenaHisobotiniYuborish } from '@/lib/hisobot';
 import { oylikQaydnomasiniYuborish } from '@/lib/oylikQaydnoma';
 import { sanagaKunQoshish, toshkentSana } from '@/lib/sana';
 
-// Har kuni ertalab Vercel o'zi chaqiradi (vercel.json -> crons).
-// Smena almashtirilmay qolgan bo'lsa (masalan, dam olish oldidan), oxirgi 2 kunning
-// to'ldirilgan, lekin yuborilmagan smenalarini yuboradi. Yuborilganlari qayta ketmaydi.
-// Hozirgina tugagan smena (almashganiga 3 soat bo'lmagan) bu yerda yuborilmaydi — 3 soatdan keyin ketadi.
-// Oyning 6-sanasidan boshlab: o'tgan oy oylik qaydnomasi boshliqqa (bir marta, lib/oylikQaydnoma.ts).
+// Ish vaqti chegarasi (soniya): Vercel'ning har qanday sozlamasida yetarli bo'lishi uchun aniq yozilgan
+export const maxDuration = 60;
+
+// Har kuni ertalab 08:00 da Vercel o'zi chaqiradi (vercel.json -> crons).
+// 1) Oxirgi 2 kunning smena hisobotlari: yuborilmay qolgani yuboriladi; yuborilgandan keyin raqamlari tuzatilgani
+//    (masalan, kg keyin yozilgan) — kanaldagi o'sha xabar ichida PDF almashtiriladi. O'zgarmaganlari qayta ketmaydi.
+//    Hozirgina tugagan smena (almashganiga 3 soat bo'lmagan) bu yerda yuborilmaydi — 3 soatdan keyin ketadi.
+// 2) Oyning 6-sanasidan boshlab: o'tgan oy oylik qaydnomasi adminga (bir marta, lib/oylikQaydnoma.ts).
+// Har bir qism alohida: biri xato bersa ham, qolgani ishlaydi.
 export async function GET(req: NextRequest) {
   const kalit = process.env.CRON_SECRET;
   if (!kalit || req.headers.get('authorization') !== `Bearer ${kalit}`) {
@@ -16,14 +20,23 @@ export async function GET(req: NextRequest) {
   }
 
   const bugun = toshkentSana();
-  const sanalar = [sanagaKunQoshish(bugun, -2), sanagaKunQoshish(bugun, -1)];
-  const smenalar = await prisma.smena.findMany({ where: { sana: { in: sanalar } }, select: { sana: true, smenaTuri: true } });
-
-  const natijalar = [];
-  for (const s of smenalar.sort((a, b) => `${a.sana}${a.smenaTuri}`.localeCompare(`${b.sana}${b.smenaTuri}`))) {
-    natijalar.push({ ...s, ...(await smenaHisobotiniYuborish(s.sana, s.smenaTuri)) });
+  const natijalar: Record<string, unknown>[] = [];
+  try {
+    const sanalar = [sanagaKunQoshish(bugun, -2), sanagaKunQoshish(bugun, -1)];
+    const smenalar = await prisma.smena.findMany({ where: { sana: { in: sanalar } }, select: { sana: true, smenaTuri: true } });
+    for (const s of smenalar.sort((a, b) => `${a.sana}${a.smenaTuri}`.localeCompare(`${b.sana}${b.smenaTuri}`))) {
+      try {
+        natijalar.push({ ...s, ...(await smenaHisobotiniYuborish(s.sana, s.smenaTuri)) });
+      } catch (e) {
+        console.error(`Smena hisoboti tekshiruvi xatosi (${s.sana} ${s.smenaTuri}):`, e);
+        natijalar.push({ ...s, holat: 'xato' });
+      }
+    }
+  } catch (e) {
+    console.error('Kunlik smena tekshiruvi xatosi:', e);
   }
-  // Smena hisobotlaridan keyin: oylik qaydnoma (o'zi ichida xatoni ushlaydi, smena hisobotlariga ta'sir qilmaydi)
+
+  // Oylik qaydnoma (o'zi ichida xatoni ushlaydi)
   const oylik = await oylikQaydnomasiniYuborish(bugun);
   return NextResponse.json({ ok: true, natijalar, oylik });
 }

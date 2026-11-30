@@ -18,6 +18,8 @@ import { joriySmenaYozuvi } from '@/lib/joriySmena';
 
 export const HISOBOT_PREFIKSI = 'zavod_hisobot_'; // har smena uchun: zavod_hisobot_2026-11-21_DEN
 export const HISOBOT_KECHIKISHI_MS = 3 * 60 * 60 * 1000; // smena almashgandan keyin 3 soat kutiladi
+// "Yuborilmoqda" belgisi shuncha vaqtdan eski bo'lsa — yuborish o'rtasida uzilib qolgan, qayta urinish mumkin
+export const BAND_MUDDATI_MS = 5 * 60 * 1000;
 
 type Qator = { moshina: string; operator: string; rulon: number; kg: number; tartib: number; kalit: string };
 export type HisobotNatijasi =
@@ -159,7 +161,8 @@ export function pdfChizish(o: { sana: string; smena: string; master: string; qat
   return pdfYasash(sahifalar);
 }
 
-export async function telegramgaYuborish(token: string, chatId: string, pdf: Uint8Array, faylNomi: string, izoh: string) {
+// PDF yuborish. Qaytaradi: Telegramdagi xabar raqami (keyin shu xabar ichida faylni almashtirish uchun)
+export async function telegramgaYuborish(token: string, chatId: string, pdf: Uint8Array, faylNomi: string, izoh: string): Promise<number | null> {
   const forma = new FormData();
   forma.append('chat_id', chatId);
   forma.append('caption', izoh);
@@ -167,7 +170,35 @@ export async function telegramgaYuborish(token: string, chatId: string, pdf: Uin
   forma.append('document', new Blob([pdf as BlobPart], { type: 'application/pdf' }), faylNomi);
   const javob = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, { method: 'POST', body: forma });
   if (!javob.ok) throw new Error(`Telegram: ${javob.status} ${(await javob.text().catch(() => '')).slice(0, 200)}`);
+  const d = await javob.json().catch(() => null);
+  return typeof d?.result?.message_id === 'number' ? d.result.message_id : null;
 }
+
+// Kanaldagi mavjud xabar ichida PDF'ni almashtirish (yangi xabar chiqmaydi, hech kimga bildirishnoma bormaydi).
+// Bot o'z xabarini vaqt chegarasisiz tahrirlay oladi. Xabar kanaldan o'chirilgan bo'lsa — 'topilmadi'.
+export async function telegramFayliniAlmashtirish(
+  token: string,
+  chatId: string,
+  xabarId: number,
+  pdf: Uint8Array,
+  faylNomi: string,
+  izoh: string
+): Promise<'almashtirildi' | 'topilmadi'> {
+  const forma = new FormData();
+  forma.append('chat_id', chatId);
+  forma.append('message_id', String(xabarId));
+  forma.append('media', JSON.stringify({ type: 'document', media: 'attach://fayl', caption: izoh, parse_mode: 'HTML' }));
+  forma.append('fayl', new Blob([pdf as BlobPart], { type: 'application/pdf' }), faylNomi);
+  const javob = await fetch(`https://api.telegram.org/bot${token}/editMessageMedia`, { method: 'POST', body: forma });
+  if (javob.ok) return 'almashtirildi';
+  const matn = await javob.text().catch(() => '');
+  if (javob.status === 400 && /not modified/i.test(matn)) return 'almashtirildi';
+  if (javob.status === 400 && /not found|can't be edited|MESSAGE_ID_INVALID/i.test(matn)) return 'topilmadi';
+  throw new Error(`Telegram: ${javob.status} ${matn.slice(0, 200)}`);
+}
+
+// Smena hisoboti yozuvi (zavod_hisobot_<sana>_<DEN|NOCH>)
+type HisobotYozuvi = { iz?: string; holat?: string; vaqt?: string; xabarId?: number; oldingi?: HisobotYozuvi | null };
 
 // Smena hisobotini yuborish vaqti keldimi:
 //  - hali tugamagan (joriy yoki keyingi) smena — yo'q;
@@ -197,23 +228,32 @@ export async function smenaHisobotiniYuborish(sana: string, smenaTuri: string): 
   const iz = createHash('sha256').update(JSON.stringify({ master: malumot.master, qatorlar: izQatorlari })).digest('hex').slice(0, 24);
   const kalit = `${HISOBOT_PREFIKSI}${sana}_${smenaQisqa(smenaTuri)}`;
   const mavjud = await prisma.tizimXotira.findUnique({ where: { kalit } });
-  const eski = (mavjud?.qiymat ?? null) as { iz?: string; holat?: string } | null;
-  if (eski?.iz === iz) return { holat: 'takror' };
+  const yozuv = (mavjud?.qiymat ?? null) as HisobotYozuvi | null;
+  // Boshqa so'rov hozir yuboryapti — kutamiz. Eskirgan "yuborilmoqda" (yuborish o'rtasida uzilib qolgan) — undan oldingi holat haqiqiy
+  const bandMi = yozuv?.holat === 'yuborilmoqda';
+  if (bandMi && mavjud && Date.now() - mavjud.updatedAt.getTime() < BAND_MUDDATI_MS) return { holat: 'band' };
+  const eski = bandMi ? (yozuv?.oldingi ?? null) : yozuv;
+  // Bir marta yuborilgan, raqamlar o'zgarmagan — qayta yuborilmaydi
+  if (eski?.holat === 'yuborildi' && eski.iz === iz) return { holat: 'takror' };
 
   // Navbatni "band qilish": bir vaqtda kelgan ikkinchi so'rov yubormaydi
-  const yangiQiymat = { iz, holat: 'yuborilmoqda', vaqt: toshkentVaqtMatni() };
+  const bandQiymat: HisobotYozuvi = { iz, holat: 'yuborilmoqda', vaqt: toshkentVaqtMatni(), oldingi: eski };
   try {
     if (!mavjud) {
-      await prisma.tizimXotira.create({ data: { kalit, qiymat: yangiQiymat } });
+      await prisma.tizimXotira.create({ data: { kalit, qiymat: bandQiymat } });
     } else {
-      const r = await prisma.tizimXotira.updateMany({ where: { kalit, updatedAt: mavjud.updatedAt }, data: { qiymat: yangiQiymat } });
+      const r = await prisma.tizimXotira.updateMany({ where: { kalit, updatedAt: mavjud.updatedAt }, data: { qiymat: bandQiymat, updatedAt: new Date() } });
       if (r.count === 0) return { holat: 'band' };
     }
   } catch {
     return { holat: 'band' }; // boshqa so'rov allaqachon yaratib bo'lgan
   }
 
-  const yangilangan = !!eski && eski.holat === 'yuborildi';
+  // Avval yuborilgan, raqamlar tuzatilgan (ko'pincha keyin yozilgan brak yoki kg):
+  //  - xabar raqami bor — kanaldagi o'sha xabar ichida PDF almashtiriladi (yangi xabar chiqmaydi, belgisiz);
+  //  - xabar raqami yo'q (bu o'zgarishdan oldin yuborilganlar) — avvalgidek "Yangilangan" belgili yangi PDF.
+  const almashtirish = eski?.holat === 'yuborildi' && typeof eski.xabarId === 'number';
+  const yangilangan = eski?.holat === 'yuborildi' && !almashtirish;
   try {
     const pdf = pdfChizish({ sana, smena: smenaTuri, master: malumot.master, qatorlar: malumot.qatorlar, yangilangan });
     const qisqa = smenaQisqa(smenaTuri);
@@ -225,9 +265,18 @@ export async function smenaHisobotiniYuborish(sana: string, smenaTuri: string): 
       (malumot.master ? `\nMaster: ${malumot.master.replace(/[<>&]/g, '')}` : '') +
       (malumot.kontrolchi ? `\nKontrolchi: ${malumot.kontrolchi.replace(/[<>&]/g, '')}` : '') +
       (yangilangan ? '\n🔄 Yangilangan' : '');
-    await telegramgaYuborish(token, chatId, pdf, `${sanaKorinishi(sana)} ${qisqa}${yangilangan ? ' (yangilangan)' : ''}.pdf`, izoh);
-    await prisma.tizimXotira.update({ where: { kalit }, data: { qiymat: { iz, holat: 'yuborildi', vaqt: toshkentVaqtMatni() } } });
-    return { holat: 'yuborildi', yangilangan };
+    const faylNomi = `${sanaKorinishi(sana)} ${qisqa}${yangilangan ? ' (yangilangan)' : ''}.pdf`;
+    let xabarId: number | null = null;
+    if (almashtirish && eski?.xabarId && (await telegramFayliniAlmashtirish(token, chatId, eski.xabarId, pdf, faylNomi, izoh)) === 'almashtirildi') {
+      xabarId = eski.xabarId;
+    } else {
+      // Birinchi marta, yoki asl xabar kanaldan o'chirilgan bo'lsa — yangi xabar
+      xabarId = await telegramgaYuborish(token, chatId, pdf, faylNomi, izoh);
+    }
+    const yuborildi: HisobotYozuvi = { iz, holat: 'yuborildi', vaqt: toshkentVaqtMatni() };
+    if (xabarId !== null) yuborildi.xabarId = xabarId;
+    await prisma.tizimXotira.update({ where: { kalit }, data: { qiymat: yuborildi } });
+    return { holat: 'yuborildi', yangilangan: almashtirish || yangilangan };
   } catch (e) {
     // Yuborilmadi: keyingi urinishda qayta yuborilishi uchun belgini qaytaramiz
     try {
@@ -241,12 +290,17 @@ export async function smenaHisobotiniYuborish(sana: string, smenaTuri: string): 
 // Tugagan smena hisobotini birinchi marta yuborish — smena almashganidan 3 soat o'tgach.
 // Chaqiruvchilar: tashqi budilnik (/api/hisobot/tekshir, har 15 daqiqada) va Rulonlar sahifasi (/api/smena/joriy).
 // Ikkalasi bir vaqtda chaqirsa ham PDF ikki marta ketmaydi (smenaHisobotiniYuborish ichida "band qilish" qulfi bor).
-// "Yangilangan" (keyingi tuzatishlar) bu yerda yuborilmaydi — ular kunlik 08:00 tekshiruvda ketadi.
+// Keyingi tuzatishlar bu yerda emas — kunlik 08:00 tekshiruvda kanaldagi xabar ichida almashtiriladi.
 export type KechiktirilganNatija = HisobotNatijasi | { holat: 'erta' | 'oldin_yuborilgan' };
 export async function kechiktirilganHisobotniYuborish(joriy: SmenaNuqtasi, updatedAt: Date): Promise<KechiktirilganNatija> {
   if (Date.now() - updatedAt.getTime() < HISOBOT_KECHIKISHI_MS) return { holat: 'erta' };
   const t = oldingiSmena(joriy.sana, joriy.smena);
   const belgi = await prisma.tizimXotira.findUnique({ where: { kalit: `${HISOBOT_PREFIKSI}${t.sana}_${smenaQisqa(t.smena)}` } });
-  if (belgi) return { holat: 'oldin_yuborilgan' }; // allaqachon yuborilgan yoki hozir yuborilmoqda
+  if (belgi) {
+    // Allaqachon yuborilgan yoki hozir yuborilmoqda. Faqat eskirgan "yuborilmoqda" (uzilib qolgan) bo'lsa — qayta urinamiz
+    const q = belgi.qiymat as HisobotYozuvi | null;
+    const eskirganBand = q?.holat === 'yuborilmoqda' && Date.now() - belgi.updatedAt.getTime() >= BAND_MUDDATI_MS;
+    if (!eskirganBand) return { holat: 'oldin_yuborilgan' };
+  }
   return smenaHisobotiniYuborish(t.sana, t.smena);
 }

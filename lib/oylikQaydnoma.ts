@@ -9,7 +9,7 @@ import { ishchiOyligi, pulFormat } from '@/lib/hisob';
 import { oldingiOy, toshkentVaqtMatni } from '@/lib/sana';
 import { oyYopilganmi } from '@/lib/oyQulfi';
 import { PdfSahifa, pdfYasash, pdfMatn, qisqartirish } from '@/lib/pdf';
-import { botTokeni, telegramgaYuborish } from '@/lib/hisobot';
+import { BAND_MUDDATI_MS, botTokeni, telegramgaYuborish } from '@/lib/hisobot';
 import { oyIshchilari, oylikManbalari } from '@/lib/oylikServer';
 
 // Faqat server uchun kalitlar (/api/xotira ularni qurilmalarga bermaydi va yozdirmaydi)
@@ -18,6 +18,8 @@ export const BOSHLIQ_KALITI = 'zavod_oylik_boshliq';
 export const YUBORILDI_PREFIKSI = 'zavod_oylik_yuborildi_'; // zavod_oylik_yuborildi_2026-12
 // Birinchi avtomatik qaydnoma: dekabr 2026 (noyabrdagi sinov ma'lumotlari yuborilmaydi)
 export const OYLIK_BOSHLANISH_OYI = '2026-12';
+// Qaydnoma shu soatdan oldin ketmaydi (Toshkent vaqti) — budilnik tez-tez ishlasa ham yarim tunda ketib qolmaydi
+const YUBORISH_SOATI = 8;
 
 // --- ADMIN (qaydnomani oluvchi) ---
 export type Boshliq = { telefon: string; chatId?: number | string; ulanganVaqt?: string };
@@ -352,7 +354,7 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
 // --- YUBORISH ---
 export type QaydnomaNatijasi =
   | { holat: 'yuborildi'; oy: string }
-  | { holat: 'erta' | 'boshlanmagan' | 'oldin_yuborilgan' | 'ulanmagan' | 'sozlanmagan' | 'bosh'; oy: string }
+  | { holat: 'erta' | 'boshlanmagan' | 'oldin_yuborilgan' | 'band' | 'ulanmagan' | 'sozlanmagan' | 'bosh'; oy: string }
   | { holat: 'xato'; oy: string; sabab: string };
 
 async function qaydnomaTayyorlash(oy: string): Promise<Uint8Array | null> {
@@ -379,19 +381,44 @@ async function yuborish(oy: string): Promise<QaydnomaNatijasi> {
   return { holat: 'yuborildi', oy };
 }
 
-// Har kuni ertalab (Vercel cron, 08:00 Toshkent). 6-sanadan boshlab o'tgan oy qaydnomasi hali ketmagan bo'lsa — yuboradi.
-// Telegram o'sha kuni ishlamasa, ertasi kuni yana urinadi. Har oy faqat bir marta.
+// Har kuni 08:00 va 12:00 da (Vercel cron; Pro'dan keyin har 15 daqiqada) chaqiriladi.
+// 6-sanadan boshlab o'tgan oy qaydnomasi hali ketmagan bo'lsa — yuboradi. Ketmay qolsa, keyingi urinishda yana.
+// Bir marta yuborilgani qayta ketmaydi. Bir vaqtda ikki urinish kelsa ham — "band qilish" tufayli bir marta.
 export async function oylikQaydnomasiniYuborish(bugun: string): Promise<QaydnomaNatijasi> {
   const oy = oldingiOy(bugun.slice(0, 7));
-  if (!oyYopilganmi(oy, bugun)) return { holat: 'erta', oy };
+  if (!oyYopilganmi(oy, bugun) || Number(toshkentVaqtMatni().slice(11, 13)) < YUBORISH_SOATI) return { holat: 'erta', oy };
   if (oy < OYLIK_BOSHLANISH_OYI) return { holat: 'boshlanmagan', oy };
   const belgi = YUBORILDI_PREFIKSI + oy;
   try {
-    if (await prisma.tizimXotira.findUnique({ where: { kalit: belgi }, select: { kalit: true } })) return { holat: 'oldin_yuborilgan', oy };
-    const natija = await yuborish(oy);
+    const mavjud = await prisma.tizimXotira.findUnique({ where: { kalit: belgi } });
+    const bandQiymat = { holat: 'yuborilmoqda', vaqt: new Date().toISOString() };
+    if (mavjud) {
+      const q = mavjud.qiymat as { holat?: string } | null;
+      if (q?.holat !== 'yuborilmoqda') return { holat: 'oldin_yuborilgan', oy };
+      if (Date.now() - mavjud.updatedAt.getTime() < BAND_MUDDATI_MS) return { holat: 'band', oy };
+      // Eskirgan "yuborilmoqda" (yuborish o'rtasida uzilib qolgan) — qayta urinamiz
+      const r = await prisma.tizimXotira.updateMany({ where: { kalit: belgi, updatedAt: mavjud.updatedAt }, data: { qiymat: bandQiymat, updatedAt: new Date() } });
+      if (r.count === 0) return { holat: 'band', oy };
+    } else {
+      try {
+        await prisma.tizimXotira.create({ data: { kalit: belgi, qiymat: bandQiymat } });
+      } catch {
+        return { holat: 'band', oy }; // boshqa urinish hozirgina band qildi
+      }
+    }
+
+    let natija: QaydnomaNatijasi;
+    try {
+      natija = await yuborish(oy);
+    } catch (err) {
+      natija = { holat: 'xato', oy, sabab: err instanceof Error ? err.message : String(err) };
+    }
     if (natija.holat === 'yuborildi') {
-      const qiymat = { vaqt: new Date().toISOString() };
-      await prisma.tizimXotira.upsert({ where: { kalit: belgi }, update: { qiymat }, create: { kalit: belgi, qiymat } });
+      await prisma.tizimXotira.update({ where: { kalit: belgi }, data: { qiymat: { holat: 'yuborildi', vaqt: new Date().toISOString() } } });
+    } else {
+      // Yuborilmadi (ulanmagan, Telegram ishlamadi...) — belgi olib tashlanadi, keyingi urinish qayta harakat qiladi
+      await prisma.tizimXotira.delete({ where: { kalit: belgi } }).catch(() => {});
+      if (natija.holat === 'xato') console.error('Oylik qaydnomani yuborib bo\'lmadi:', natija.sabab);
     }
     return natija;
   } catch (err) {
