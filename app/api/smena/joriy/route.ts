@@ -18,7 +18,8 @@ export async function GET(req: NextRequest) {
       console.error('Kechiktirilgan hisobot xatosi:', e);
     }
   });
-  return NextResponse.json({ joriy });
+  // updatedAt — smena qachon almashtirilgani (Asosiy paneldagi "Smena uzoq almashtirilmagan" eslatmasi uchun)
+  return NextResponse.json({ joriy, updatedAt: updatedAt.toISOString() });
 }
 
 // Joriy smenani almashtirish (faqat master va admin).

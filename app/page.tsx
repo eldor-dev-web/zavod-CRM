@@ -1,10 +1,12 @@
 'use client';
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
 import { ishchiOyligi, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA } from '@/lib/hisob';
 import { oqish, oyIshchilari } from '@/lib/mahalliyXotira';
-import { sanagaKunQoshish, toshkentOy, toshkentSana } from '@/lib/sana';
-import { SahifaSarlavhasi, OyTanlash, Ikonka, cn, oyMatni } from '@/components/ui';
+import { oldingiOy, sanagaKunQoshish, toshkentOy, toshkentSana } from '@/lib/sana';
+import { OY_YOPILISH_KUNI } from '@/lib/oyQulfi';
+import { smenaQisqa } from '@/lib/smena';
+import { SahifaSarlavhasi, OyTanlash, Ikonka, cn, oyMatni, type IkonkaNomi } from '@/components/ui';
 import { braklarniOlish } from '@/lib/braklarMahalliy';
 import { davomatKeshKaliti, davomatOyi, davomatOyiniYangilash } from '@/lib/sinxron';
 import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
@@ -19,6 +21,104 @@ const kgFormat = (n: number) => (Number(n) || 0).toLocaleString('ru-RU', { maxim
 function qisqaPul(n: number) {
   if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.', ',').replace(',0', '')} mln`;
   return n.toLocaleString('ru-RU');
+}
+
+// Ma'lumot yuklanguncha raqam o'rnida (bir lahza "0" ko'rinib qolmasin)
+const Skelet = ({ className }: { className?: string }) => (
+  <span className={cn('inline-block h-[0.85em] w-16 rounded bg-sirt-2 animate-pulse align-[-0.1em]', className)} aria-hidden="true" />
+);
+
+// --- DIQQAT: admin hal qilishi kerak bo'lgan narsalar (faqat muammo bo'lsa chiqadi) ---
+type DiqqatBandi = { kalit: string; sarlavha: string; izoh: string; href: string; ikonka: IkonkaNomi; xato?: boolean };
+type SmenaJami = { sana: string; smena: string; kg: number; rulon: number };
+
+const SMENA_UZOQ_MS = 13 * 60 * 60 * 1000; // smena bundan uzoq almashtirilmasa — eslatma
+const oyNomiKichik = (oy: string) => oyMatni(oy).split(' ')[0].toLowerCase(); // "dekabr"
+const jsonOl = (url: string) => fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+
+// Ochiq oylar: joriy oy, 1–5 kunlari esa o'tgan oy ham (hali qulflanmagan, tuzatish mumkin)
+async function diqqatBandlari(): Promise<DiqqatBandi[]> {
+  const bugun = toshkentSana();
+  const joriyOy = bugun.slice(0, 7);
+  const kun = Number(bugun.slice(8, 10));
+  const kecha = sanagaKunQoshish(bugun, -1);
+  const ochiqOylar = kun < OY_YOPILISH_KUNI ? [oldingiOy(joriyOy), joriyOy] : [joriyOy];
+
+  const [stat, joriy, oylik, oylar] = await Promise.all([
+    jsonOl(`/api/statistika?dan=${ochiqOylar[0]}-01&gacha=${bugun}`),
+    jsonOl('/api/smena/joriy'),
+    jsonOl('/api/oylik'),
+    Promise.all(
+      ochiqOylar.map(async (oy) => {
+        const [davomat, braklar] = await Promise.all([davomatOyiniYangilash(oy), braklarniOlish(oy)]);
+        return { oy, davomat: davomat ?? davomatOyi(oy), topilmadi: braklar.topilmadi.length };
+      })
+    )
+  ]);
+  const smenalar: SmenaJami[] | null = Array.isArray(stat?.smenalar) ? stat.smenalar : null;
+  const bandlar: DiqqatBandi[] = [];
+
+  // 1. Oy yopilishi (1–5 kunlari)
+  if (kun < OY_YOPILISH_KUNI) {
+    const qoldi = OY_YOPILISH_KUNI - kun;
+    bandlar.push({
+      kalit: 'yopilish',
+      ikonka: 'kalendar',
+      href: '/ishchilar',
+      sarlavha: `${oyMatni(ochiqOylar[0]).split(' ')[0]} ${OY_YOPILISH_KUNI}-${oyNomiKichik(joriyOy)}da yopiladi`,
+      izoh: `${qoldi === 1 ? 'Bugun oxirgi kun' : `${qoldi} kun qoldi`} · davomat, brak va avansni tekshiring`
+    });
+  }
+
+  oylar.forEach(({ oy, davomat, topilmadi }) => {
+    const oyIzohi = oy !== joriyOy ? ` (${oyNomiKichik(oy)})` : '';
+    // 2. Operatorsiz brak — hech kimning oyligiga hisoblanmaydi
+    if (topilmadi > 0) {
+      bandlar.push({ kalit: `brak_${oy}`, ikonka: 'ogohlantirish', href: '/braklar', xato: true, sarlavha: `${topilmadi} ta brak operatorsiz${oyIzohi}`, izoh: "Hech kimning oyligiga hisoblanmadi" });
+    }
+    // 3. Smena ishlagan (rulon bor), lekin davomat belgilanmagan kunlar (kechagacha)
+    if (smenalar) {
+      const ishKunlari = new Set(smenalar.filter((s) => s.rulon > 0 && s.sana.startsWith(oy) && s.sana <= kecha).map((s) => Number(s.sana.slice(8, 10))));
+      const belgilangan = new Set(
+        Object.keys(davomat || {})
+          .filter((k) => davomat[k] && k.includes(`_${oy}_`))
+          .map((k) => Number(k.slice(k.lastIndexOf('_') + 1)))
+      );
+      const yoq = Array.from(ishKunlari).filter((d) => !belgilangan.has(d)).sort((a, b) => a - b);
+      if (yoq.length > 0) {
+        bandlar.push({
+          kalit: `davomat_${oy}`,
+          ikonka: 'ishchilar',
+          href: '/ishchilar',
+          sarlavha: 'Davomat belgilanmagan',
+          izoh: `${yoq.slice(0, 4).join(', ')}-${oyNomiKichik(oy)}${yoq.length > 4 ? ` va yana ${yoq.length - 4} kun` : ''}`
+        });
+      }
+    }
+  });
+
+  // 4. Smena uzoq almashtirilmagan (rulonlar eski smenaga yozilib ketmoqda)
+  if (joriy?.joriy?.sana && joriy.updatedAt && smenalar) {
+    const otdi = Date.now() - new Date(joriy.updatedAt).getTime();
+    const j = joriy.joriy as { sana: string; smena: string };
+    const ishlayapti = smenalar.some((s) => s.sana === j.sana && smenaQisqa(s.smena) === smenaQisqa(j.smena) && s.rulon > 0);
+    if (otdi > SMENA_UZOQ_MS && ishlayapti) {
+      bandlar.push({
+        kalit: 'smena',
+        ikonka: 'soat',
+        href: '/rulonlar',
+        sarlavha: `Smena ${Math.floor(otdi / 3600000)} soatdan beri almashtirilmagan`,
+        izoh: `${smenaQisqa(j.smena)} · ${j.sana.slice(8, 10)}.${j.sana.slice(5, 7)} · master almashtirishi kerak`
+      });
+    }
+  }
+
+  // 5. Oylik PDF uchun admin Telegramga ulanmagan
+  if (oylik && oylik.ulangan === false) {
+    bandlar.push({ kalit: 'telegram', ikonka: 'malumot', href: '/sozlamalar', sarlavha: 'Oylik PDF hech kimga bormaydi', izoh: 'Admin Telegramga ulanmagan' });
+  }
+
+  return bandlar.sort((a, b) => Number(!!b.xato) - Number(!!a.xato));
 }
 
 // Oy ko'rsatkichi kartasi: bosilsa o'z sahifasiga o'tadi
@@ -90,6 +190,9 @@ function mahalliySmenaJamlari() {
 
 export default function AsosiyPanelSahifasi() {
   const [tanlanganOy, setTanlanganOy] = useState('');
+  const oyRef = useRef(''); // hozir tanlangan oy (eski so'rov javobi yangi oyni bosib ketmasligi uchun)
+  const [yuklandi, setYuklandi] = useState(false);
+  const [diqqat, setDiqqat] = useState<DiqqatBandi[] | null>(null);
 
   const [statistika, setStatistika] = useState({
     jamiOylik: 0,
@@ -107,8 +210,6 @@ export default function AsosiyPanelSahifasi() {
     kechagiNochSoni: 0,
     bugungiJamiKg: 0,
     bugungiJamiSoni: 0,
-    qahramon: { ism: '-', kun: 0 },
-    qoidabuzar: { ism: '-', brakMetr: 0 },
     grafikData: [] as { oyKodi: string; oyNomi: string; jamiKg: number; jamiSoni: number }[],
     grafikMaxKg: 1
   });
@@ -144,10 +245,6 @@ export default function AsosiyPanelSahifasi() {
     let tempJarima = 0;
     let tempIgna = 0;
     let tempLux = 0;
-    let maxKun = 0;
-    let bestWorker = '-';
-    let maxBrak = 0;
-    let worstWorker = '-';
 
     const noyobIshchilarMap = new Map();
     ishchilar.forEach((i) => noyobIshchilarMap.set(i.id, i));
@@ -159,16 +256,6 @@ export default function AsosiyPanelSahifasi() {
       tempJarima += o.brakJarima;
       tempIgna += o.brakIgna;
       tempLux += o.brakLux;
-
-      if (o.jamiKun > maxKun) {
-        maxKun = o.jamiKun;
-        bestWorker = ishchi.ism;
-      }
-      const ishchiJamiBrak = o.brakIgna + o.brakLux;
-      if (ishchiJamiBrak > maxBrak) {
-        maxBrak = ishchiJamiBrak;
-        worstWorker = ishchi.ism;
-      }
     });
 
     const bugunSanaStr = toshkentSana();
@@ -234,6 +321,8 @@ export default function AsosiyPanelSahifasi() {
       });
     }
 
+    // Javob kelguncha boshqa oy tanlangan bo'lsa — eski oy natijasini ko'rsatmaymiz
+    if (oy !== oyRef.current) return;
     setStatistika({
       jamiOylik: tempOylik,
       jamiJarima: tempJarima,
@@ -250,21 +339,35 @@ export default function AsosiyPanelSahifasi() {
       kechagiNochSoni: y_kechaNochSoni,
       bugungiJamiKg: Number(y_bugunJamiKg.toFixed(2)),
       bugungiJamiSoni: y_bugunJamiSoni,
-      qahramon: { ism: bestWorker, kun: maxKun },
-      qoidabuzar: { ism: worstWorker, brakMetr: maxBrak },
       grafikData: grafikDataArr,
       grafikMaxKg: grafikEngKopKg || 1
     });
+    setYuklandi(true);
   }, []);
 
   useEffect(() => {
     const hozirgiOy = toshkentOy();
+    oyRef.current = hozirgiOy;
     setTanlanganOy(hozirgiOy);
     malumotlarniAnalizQilish(hozirgiOy);
+    diqqatBandlari().then(setDiqqat).catch(() => {});
+  }, [malumotlarniAnalizQilish]);
 
-    const yangilash = () => malumotlarniAnalizQilish(hozirgiOy);
+  // Jonli: har daqiqada (sahifa ko'rinib turganda) va sahifaga qaytilganda yangilanadi — tanlangan oy saqlanadi
+  useEffect(() => {
+    const yangilash = () => {
+      if (document.visibilityState !== 'visible' || !oyRef.current) return;
+      malumotlarniAnalizQilish(oyRef.current);
+      diqqatBandlari().then(setDiqqat).catch(() => {});
+    };
+    const taymer = setInterval(yangilash, 60 * 1000);
+    document.addEventListener('visibilitychange', yangilash);
     window.addEventListener('storage', yangilash);
-    return () => window.removeEventListener('storage', yangilash);
+    return () => {
+      clearInterval(taymer);
+      document.removeEventListener('visibilitychange', yangilash);
+      window.removeEventListener('storage', yangilash);
+    };
   }, [malumotlarniAnalizQilish]);
 
   // Boshqa qurilmadan yangi ma'lumot kelsa — ko'rsatkichlarni qayta hisoblaymiz
@@ -281,6 +384,7 @@ export default function AsosiyPanelSahifasi() {
   );
 
   const oyniOzgartirish = (oy: string) => {
+    oyRef.current = oy;
     setTanlanganOy(oy);
     malumotlarniAnalizQilish(oy);
   };
@@ -301,7 +405,7 @@ export default function AsosiyPanelSahifasi() {
             <Ikonka nom="ongga" className="w-4 h-4 text-matn-3 group-hover:text-asosiy transition-colors" />
           </div>
           <p className="mt-1.5 flex items-baseline gap-2 flex-wrap">
-            <span className="text-3xl md:text-4xl font-bold text-matn tabular-nums leading-none">{kgFormat(statistika.bugungiJamiKg)}</span>
+            <span className="text-3xl md:text-4xl font-bold text-matn tabular-nums leading-none">{yuklandi ? kgFormat(statistika.bugungiJamiKg) : <Skelet className="w-28" />}</span>
             <span className="text-sm font-semibold text-matn-3">kg</span>
             <span className="text-base text-matn-2 tabular-nums">· {statistika.bugungiJamiSoni} rulon</span>
           </p>
@@ -336,26 +440,30 @@ export default function AsosiyPanelSahifasi() {
             <OyTanlash oy={tanlanganOy} ozgartirish={oyniOzgartirish} />
           </div>
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-2 md:gap-3">
-            <Plitka href="/rulonlar" nomi="Ishlab chiqarish" qiymat={kgFormat(statistika.shuOyJamiKg)} birlik="kg" izoh={`${statistika.shuOyJamiSoni} rulon`} />
+            <Plitka href="/rulonlar" nomi="Ishlab chiqarish" qiymat={yuklandi ? kgFormat(statistika.shuOyJamiKg) : <Skelet />} birlik="kg" izoh={`${statistika.shuOyJamiSoni} rulon`} />
             <Plitka
               href="/ishchilar"
               nomi="Oylik jamg'armasi"
               qiymat={
-                <>
-                  <span className="md:hidden">{qisqaPul(statistika.jamiOylik)}</span>
-                  <span className="hidden md:inline">{statistika.jamiOylik.toLocaleString('ru-RU')}</span>
-                </>
+                yuklandi ? (
+                  <>
+                    <span className="md:hidden">{qisqaPul(statistika.jamiOylik)}</span>
+                    <span className="hidden md:inline">{statistika.jamiOylik.toLocaleString('ru-RU')}</span>
+                  </>
+                ) : (
+                  <Skelet />
+                )
               }
               izoh="so'm"
             />
             <Plitka
               href="/braklar"
               nomi="Jarimalar"
-              qiymat={statistika.jamiJarima.toLocaleString('ru-RU')}
+              qiymat={yuklandi ? statistika.jamiJarima.toLocaleString('ru-RU') : <Skelet />}
               qiymatKlass="text-xato"
-              izoh={`Brak: ${statistika.jamiIgnaMetr + statistika.jamiLuxMetr} m`}
+              izoh={`Brak: ${kgFormat(statistika.jamiIgnaMetr + statistika.jamiLuxMetr)} m`}
             />
-            <Plitka href="/ishchilar" nomi="Ishchilar" qiymat={statistika.faolIshchilarSoni} birlik="nafar" izoh="shu oyda faol" />
+            <Plitka href="/ishchilar" nomi="Ishchilar" qiymat={yuklandi ? statistika.faolIshchilarSoni : <Skelet className="w-10" />} birlik="nafar" izoh="ro'yxatda" />
           </div>
         </div>
       </div>
@@ -409,40 +517,52 @@ export default function AsosiyPanelSahifasi() {
             </div>
             <div className="flex items-center justify-between py-3">
               <span className="text-sm text-matn">Igna siniq</span>
-              <span className="text-base font-semibold text-xato tabular-nums">{statistika.jamiIgnaMetr} m</span>
+              <span className="text-base font-semibold text-xato tabular-nums">{kgFormat(statistika.jamiIgnaMetr)} m</span>
             </div>
             <div className="flex items-center justify-between py-3">
-              <span className="text-sm text-matn">Lyc xato</span>
-              <span className="text-base font-semibold text-diqqat tabular-nums">{statistika.jamiLuxMetr} m</span>
+              <span className="text-sm text-matn">Lux xato</span>
+              <span className="text-base font-semibold text-diqqat tabular-nums">{kgFormat(statistika.jamiLuxMetr)} m</span>
             </div>
           </div>
 
-          {/* Liderlar */}
-          <div className="bg-sirt border border-chiziq rounded-karta px-4 divide-y divide-chiziq">
-            <div className="flex items-center justify-between gap-3 py-3">
-              <span className="flex items-center gap-2 text-sm text-matn shrink-0">
-                <span className="w-7 h-7 rounded-boshqaruv bg-yaxshi-och text-yaxshi flex items-center justify-center">
+          {/* Diqqat: admin hal qilishi kerak bo'lgan narsalar */}
+          <div className="bg-sirt border border-chiziq rounded-karta divide-y divide-chiziq">
+            <div className="flex items-center justify-between px-4 py-3">
+              <h3 className="text-sm md:text-base font-semibold text-matn">Diqqat</h3>
+              {!!diqqat?.length && (
+                <span className="min-w-6 h-6 px-2 rounded-full bg-diqqat-och text-diqqat text-xs font-semibold flex items-center justify-center tabular-nums">{diqqat.length}</span>
+              )}
+            </div>
+            {diqqat === null ? (
+              <div className="flex items-center gap-2.5 px-4 py-3" aria-hidden="true">
+                <span className="w-7 h-7 rounded-boshqaruv bg-sirt-2 animate-pulse" />
+                <span className="h-3.5 w-40 rounded bg-sirt-2 animate-pulse" />
+              </div>
+            ) : diqqat.length === 0 ? (
+              <div className="flex items-center gap-2.5 px-4 py-3 text-sm text-matn-2">
+                <span className="w-7 h-7 shrink-0 rounded-boshqaruv bg-yaxshi-och text-yaxshi flex items-center justify-center">
                   <Ikonka nom="tasdiq" className="w-4 h-4" />
                 </span>
-                Eng ko&apos;p ishlagan
-              </span>
-              <span className="text-sm text-right min-w-0 truncate">
-                <span className="font-semibold text-matn">{statistika.qahramon.ism !== '-' ? statistika.qahramon.ism : '—'}</span>
-                {statistika.qahramon.ism !== '-' && <span className="text-matn-3"> · {statistika.qahramon.kun} kun</span>}
-              </span>
-            </div>
-            <div className="flex items-center justify-between gap-3 py-3">
-              <span className="flex items-center gap-2 text-sm text-matn shrink-0">
-                <span className="w-7 h-7 rounded-boshqaruv bg-xato-och text-xato flex items-center justify-center">
-                  <Ikonka nom="ogohlantirish" className="w-4 h-4" />
-                </span>
-                Eng ko&apos;p brak
-              </span>
-              <span className="text-sm text-right min-w-0 truncate">
-                <span className="font-semibold text-matn">{statistika.qoidabuzar.ism !== '-' ? statistika.qoidabuzar.ism : '—'}</span>
-                {statistika.qoidabuzar.ism !== '-' && <span className="text-matn-3"> · {statistika.qoidabuzar.brakMetr} m</span>}
-              </span>
-            </div>
+                Hammasi joyida
+              </div>
+            ) : (
+              diqqat.map((b) => (
+                <Link key={b.kalit} href={b.href} className="flex items-start gap-2.5 px-4 py-3 hover:bg-sirt-2 transition-colors">
+                  <span
+                    className={cn(
+                      'mt-0.5 w-7 h-7 shrink-0 rounded-boshqaruv flex items-center justify-center',
+                      b.xato ? 'bg-xato-och text-xato' : 'bg-diqqat-och text-diqqat'
+                    )}
+                  >
+                    <Ikonka nom={b.ikonka} className="w-4 h-4" />
+                  </span>
+                  <span className="min-w-0">
+                    <span className="block text-sm font-semibold text-matn">{b.sarlavha}</span>
+                    <span className="block text-xs text-matn-3">{b.izoh}</span>
+                  </span>
+                </Link>
+              ))
+            )}
           </div>
         </div>
       </div>
