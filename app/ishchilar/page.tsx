@@ -23,6 +23,8 @@ export default function IshchilarSahifasi() {
   const [modalOchiq, setModalOchiq] = useState(false);
   const [tanlanganXodim, setTanlanganXodim] = useState<any | null>(null);
   const [isModified, setIsModified] = useState(false);
+  // Ekrandagi ro'yxat qaysi oyniki: oy almashtirilganda bir oyning ro'yxati boshqa oyning ustiga yozilmasligi uchun
+  const [royxatOyi, setRoyxatOyi] = useState('');
   const [bugun, setBugun] = useState('');
   // Oy yopilgan (6-sanadan keyin o'tgan oy): davomat va ishchilar ro'yxatini hech kim o'zgartira olmaydi
   const yopiq = !!tanlanganOy && !!bugun && oyYopilganmi(tanlanganOy, bugun);
@@ -65,14 +67,27 @@ export default function IshchilarSahifasi() {
   useEffect(() => {
     if (!tanlanganOy) return;
     setIsModified(false);
-    // Bu oy ro'yxati bo'lmasa, oldingi oydagi xodimlar (o'sha ID bilan) ko'chiriladi
+    // Bu oy ro'yxati yo'q yoki bo'sh bo'lsa, oxirgi oydagi hamma xodim (o'sha ID bilan) ko'chiriladi
     setIshchilar(oyIshchilari(tanlanganOy));
+    setRoyxatOyi(tanlanganOy);
   }, [tanlanganOy]);
 
+  // Faqat o'z oyiga saqlanadi (oy almashayotgan lahzada eski oy ro'yxati yangi oyga yozilib ketmaydi)
   useEffect(() => {
-    if (!tanlanganOy || !isModified) return;
+    if (!tanlanganOy || !isModified || royxatOyi !== tanlanganOy) return;
     localStorage.setItem(KALIT.ishchilar(tanlanganOy), JSON.stringify(ishchilar));
-  }, [ishchilar, tanlanganOy, isModified]);
+  }, [ishchilar, tanlanganOy, isModified, royxatOyi]);
+
+  // Bazadan oldingi oy ro'yxati kech kelsa (yangi qurilma yoki birinchi yuklanish) va bu oy hali bo'sh bo'lsa —
+  // ko'chirish shu payt qayta uriniladi. Shu yerda tahrirlanayotgan ro'yxat ustidan yozilmaydi.
+  useXotiraYangilanishi(
+    (k) => k.startsWith('zavod_ishchilar_') && k !== KALIT.ishchilar(tanlanganOy),
+    () => {
+      if (!tanlanganOy || faolIshchilar(ishchilar).length > 0) return; // ro'yxat bor — tegmaymiz
+      setIshchilar(oyIshchilari(tanlanganOy));
+      setRoyxatOyi(tanlanganOy);
+    }
+  );
 
   const xodimniSaqlash = (xodimData: { id?: Ishchi['id']; ism: string; lavozimi: string; telefon: string }) => {
     if (yopiq) return;
@@ -158,6 +173,7 @@ export default function IshchilarSahifasi() {
       if (!tanlanganOy) return;
       setIsModified(false);
       setIshchilar(oyIshchilari(tanlanganOy));
+      setRoyxatOyi(tanlanganOy);
       setDavomat(davomatOyi(tanlanganOy));
       const lavozimlar = oqish<unknown>(KALIT.lavozimlar, null);
       if (Array.isArray(lavozimlar)) setLavozimlarBazasi(lavozimlar);

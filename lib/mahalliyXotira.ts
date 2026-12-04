@@ -18,19 +18,17 @@ export function joriyRol(): string {
 }
 
 // Tanlangan oyning ishchilar ro'yxati.
-// Agar bu oy uchun ro'yxat hali yo'q bo'lsa (yangi oy boshlandi), oldingi oydagi xodimlar
-// o'sha ID'lari bilan ko'chiriladi. Shunda yangi oyda ham operatorlar ro'yxati darrov chiqadi
-// va xodimning yillar davomidagi tarixi bitta ID bilan bog'lanib qoladi.
+// Bu oy uchun ro'yxat yo'q YOKI bo'sh bo'lsa (yangi oy boshlandi), oxirgi to'liq oydagi HAMMA xodim
+// barcha ma'lumoti (ism, lavozim, telefon...) va o'sha ID'lari bilan ko'chiriladi. Shunda yangi oyda ham
+// ro'yxat darrov chiqadi va xodimning davomati, braki, botdagi oyligi bitta ID bilan bog'langan qoladi.
+// (Server ham har kuni 08:00 da shuni tekshiradi — lib/oylikServer.ts, oyIshchilariniTaminlash.)
 export function oyIshchilari(oy: string): Ishchi[] {
   const kalit = KALIT.ishchilar(oy);
-  const saqlangan = localStorage.getItem(kalit);
-  if (saqlangan !== null) {
-    const royxat = oqish<unknown>(kalit, []);
-    return Array.isArray(royxat) ? royxat : [];
-  }
+  const saqlangan = oqish<unknown>(kalit, null);
+  if (Array.isArray(saqlangan) && faolIshchilar(saqlangan).length > 0) return saqlangan as Ishchi[];
 
   // O'tgan oylarni ko'rganda ro'yxatni o'ylab topmaymiz: faqat joriy va keyingi oylar uchun ko'chiramiz
-  if (oy < toshkentOy()) return [];
+  if (oy < toshkentOy()) return Array.isArray(saqlangan) ? (saqlangan as Ishchi[]) : [];
 
   const oldingiKalitlar: string[] = [];
   for (let i = 0; i < localStorage.length; i++) {
@@ -43,17 +41,13 @@ export function oyIshchilari(oy: string): Ishchi[] {
     const xodimlar = faolIshchilar(oqish<unknown>(k, []));
     if (xodimlar.length === 0) continue;
 
-    const nusxa: Ishchi[] = xodimlar.map((x) => ({
-      id: x.id,
-      ism: String(x.ism).trim(),
-      lavozimi: x.lavozimi || '',
-      telefon: x.telefon || ''
-    }));
+    // Hamma xodim, barcha ma'lumoti bilan (soni va lavozimidan qat'i nazar)
+    const nusxa: Ishchi[] = xodimlar.map((x) => ({ ...x, ism: String(x.ism).trim() }));
 
     // Ro'yxatni faqat uni o'zgartirishga ruxsati borlar saqlaydi (admin, master)
     const rol = joriyRol();
     if (rol === 'admin' || rol === 'master') localStorage.setItem(kalit, JSON.stringify(nusxa));
     return nusxa;
   }
-  return [];
+  return Array.isArray(saqlangan) ? (saqlangan as Ishchi[]) : [];
 }

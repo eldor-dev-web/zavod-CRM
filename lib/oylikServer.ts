@@ -34,6 +34,40 @@ export async function oyIshchilari(oy: string): Promise<Ishchi[]> {
   return faolIshchilar(await xotiradanOlish<unknown>(KALIT.ishchilar(oy), []));
 }
 
+// Yangi oyga ishchilarni ko'chirish (server kafolati, har kuni 08:00 — /api/hisobot/kunlik).
+// Bu oy ro'yxati bazada yo'q yoki bo'sh bo'lsa — oxirgi to'liq oydagi HAMMA xodim barcha ma'lumoti va o'sha ID bilan ko'chiriladi.
+// Telefon/kompyuter ham xuddi shunday qiladi (lib/mahalliyXotira.ts); qaysi biri birinchi bo'lsa — o'sha ko'chiradi.
+export async function oyIshchilariniTaminlash(oy: string): Promise<{ holat: 'bor' | 'kochirildi' | 'manba_yoq'; soni?: number; manba?: string }> {
+  const kalit = KALIT.ishchilar(oy);
+  const mavjud = await prisma.tizimXotira.findUnique({ where: { kalit } });
+  if (mavjud && faolIshchilar(jsonOchish<unknown>(mavjud.qiymat, [])).length > 0) return { holat: 'bor' };
+
+  const oldingilar = await prisma.tizimXotira.findMany({
+    where: { kalit: { startsWith: 'zavod_ishchilar_', lt: kalit } },
+    orderBy: { kalit: 'desc' },
+    take: 12
+  });
+  for (const r of oldingilar) {
+    const xodimlar = faolIshchilar(jsonOchish<unknown>(r.qiymat, []));
+    if (xodimlar.length === 0) continue;
+    // Brauzer qanday saqlasa, shunday (matn ko'rinishida) — qurilmalar o'zgarishsiz qabul qiladi
+    const qiymat = JSON.stringify(xodimlar.map((x) => ({ ...x, ism: String(x.ism).trim() })));
+    try {
+      if (mavjud) {
+        // Bo'sh ro'yxat bor edi: shu orada boshqa qurilma yozib ulgurgan bo'lsa — tegmaymiz
+        const n = await prisma.tizimXotira.updateMany({ where: { kalit, updatedAt: mavjud.updatedAt }, data: { qiymat, updatedAt: new Date() } });
+        if (n.count === 0) return { holat: 'bor' };
+      } else {
+        await prisma.tizimXotira.create({ data: { kalit, qiymat } });
+      }
+    } catch {
+      return { holat: 'bor' }; // boshqa qurilma hozirgina yaratdi
+    }
+    return { holat: 'kochirildi', soni: xodimlar.length, manba: r.kalit.slice(-7) };
+  }
+  return { holat: 'manba_yoq' };
+}
+
 export async function oylikManbalari(oy: string): Promise<OylikManbalari> {
   const [davomat, lavozimlar, qoshimcha, brakJadvali, brakStavkalari, eslatmalar, tarix, ishchilar] = await Promise.all([
     oyDavomati(oy).catch(() => ({})), // davomat har oy alohida (lib/davomatServer.ts)
