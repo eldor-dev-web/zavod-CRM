@@ -6,6 +6,7 @@ import { oldingiOy, toshkentOy } from '@/lib/sana';
 import { MOSHINA_KALIT, moshinalarSoni } from '@/lib/moshina';
 import PinKodlar from '@/components/PinKodlar';
 import BoshliqTelegram from '@/components/BoshliqTelegram';
+import ZaxiraHolati from '@/components/ZaxiraHolati';
 import { SahifaSarlavhasi, Oyna, Maydon, Tugma, Ikonka, xabarBer, tasdiqla } from '@/components/ui';
 import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 
@@ -276,6 +277,8 @@ export default function SozlamalarSahifasi() {
       </Bolim>
 
       <BoshliqTelegram />
+
+      <ZaxiraHolati />
 
       <PinKodlar />
 

@@ -29,6 +29,7 @@ type SmenaJami = { sana: string; smena: string; kg: number; rulon: number };
 const SMENA_UZOQ_MS = 13 * 60 * 60 * 1000; // smena bundan uzoq almashtirilmasa — eslatma
 const oyNomiKichik = (oy: string) => oyMatni(oy).split(' ')[0].toLowerCase(); // "dekabr"
 const jsonOl = (url: string) => fetch(url, { cache: 'no-store' }).then((r) => (r.ok ? r.json() : null)).catch(() => null);
+const kunFarqi = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000); // "2026-12-07" - "2026-12-05" = 2
 
 // Ochiq oylar: joriy oy, 1–5 kunlari esa o'tgan oy ham (hali qulflanmagan, tuzatish mumkin)
 async function diqqatBandlari(): Promise<DiqqatBandi[]> {
@@ -38,10 +39,11 @@ async function diqqatBandlari(): Promise<DiqqatBandi[]> {
   const kecha = sanagaKunQoshish(bugun, -1);
   const ochiqOylar = kun < OY_YOPILISH_KUNI ? [oldingiOy(joriyOy), joriyOy] : [joriyOy];
 
-  const [stat, joriy, oylik, oylar] = await Promise.all([
+  const [stat, joriy, oylik, zaxira, oylar] = await Promise.all([
     jsonOl(`/api/statistika?dan=${ochiqOylar[0]}-01&gacha=${bugun}`),
     jsonOl('/api/smena/joriy'),
     jsonOl('/api/oylik'),
+    jsonOl('/api/zaxira'),
     Promise.all(
       ochiqOylar.map(async (oy) => {
         const [davomat, braklar] = await Promise.all([davomatOyiniYangilash(oy), braklarniOlish(oy)]);
@@ -110,6 +112,25 @@ async function diqqatBandlari(): Promise<DiqqatBandi[]> {
   // 5. Oylik PDF uchun admin Telegramga ulanmagan
   if (oylik && oylik.ulangan === false) {
     bandlar.push({ kalit: 'telegram', ikonka: 'malumot', href: '/sozlamalar', sarlavha: 'Oylik PDF hech kimga bormaydi', izoh: 'Admin Telegramga ulanmagan' });
+  }
+
+  // 6. Avtomatik zaxira (har kecha 04:00): sozlanmagan yoki 2 kundan beri olinmagan
+  if (zaxira && typeof zaxira.sozlangan === 'boolean') {
+    const oxirgi: string | undefined = zaxira.oxirgi?.sana;
+    if (!zaxira.sozlangan) {
+      bandlar.push({ kalit: 'zaxira', ikonka: 'malumot', href: '/sozlamalar', sarlavha: 'Zaxira sozlanmagan', izoh: "Ma'lumotlar zaxiraga olinmayapti" });
+    } else if (oxirgi && kunFarqi(bugun, oxirgi) >= 2) {
+      bandlar.push({
+        kalit: 'zaxira',
+        ikonka: 'ogohlantirish',
+        href: '/sozlamalar',
+        xato: true,
+        sarlavha: `Zaxira ${kunFarqi(bugun, oxirgi)} kundan beri olinmadi`,
+        izoh: `Oxirgisi: ${Number(oxirgi.slice(8, 10))}-${oyNomiKichik(oxirgi.slice(0, 7))}`
+      });
+    } else if (!oxirgi && zaxira.xato) {
+      bandlar.push({ kalit: 'zaxira', ikonka: 'ogohlantirish', href: '/sozlamalar', xato: true, sarlavha: 'Zaxira olinmadi', izoh: 'Tizim keyingi kechada yana urinadi' });
+    }
   }
 
   return bandlar.sort((a, b) => Number(!!b.xato) - Number(!!a.xato));

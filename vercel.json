@@ -1,6 +1,7 @@
 {
   "crons": [
     { "path": "/api/hisobot/kunlik", "schedule": "0 3 * * *" },
-    { "path": "/api/hisobot/tekshir", "schedule": "0 7 * * *" }
+    { "path": "/api/hisobot/tekshir", "schedule": "0 7 * * *" },
+    { "path": "/api/zaxira/olish", "schedule": "0 23 * * *" }
   ]
 }
