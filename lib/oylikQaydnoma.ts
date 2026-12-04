@@ -5,7 +5,7 @@
 // Rulon kanaliga HECH QACHON yuborilmaydi.
 // ============================================================
 import prisma from '@/lib/prisma';
-import { ishchiOyligi, pulFormat } from '@/lib/hisob';
+import { aniqSon, ishchiOyligi, pulFormat } from '@/lib/hisob';
 import { oldingiOy, toshkentVaqtMatni } from '@/lib/sana';
 import { oyYopilganmi } from '@/lib/oyQulfi';
 import { PdfSahifa, pdfYasash, pdfMatn, qisqartirish } from '@/lib/pdf';
@@ -156,11 +156,9 @@ const QIZIL: Rang = [0.8, 0.15, 0.15];
 const ASOSIY: Rang = [0.31, 0.27, 0.9];
 const PANJARA: Rang = [0.84, 0.86, 0.9];
 
-const sonFormat = (n: number) => String(Math.round(n)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
-export const metrFormat = (n: number) => {
-  const [butun, kasr] = (Math.round(n * 10) / 10).toFixed(1).split('.');
-  return `${butun.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${kasr === '0' ? '' : ',' + kasr}`;
-};
+const sonFormat = (n: number) => aniqSon(n);
+// Aniq son (yaxlitlanmaydi)
+export const metrFormat = (n: number) => aniqSon(n);
 const ishorali = (n: number, f: (x: number) => string) => (n > 0 ? `+${f(n)}` : f(n));
 
 // O'tgan oy bilan farq matni: "+7 500 000 (+4,7%)"

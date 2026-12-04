@@ -9,6 +9,7 @@
 // ============================================================
 
 import { createHash } from 'crypto';
+import { aniqSon } from '@/lib/hisob';
 import prisma from '@/lib/prisma';
 import { moshinaNomi, moshinaRaqami } from '@/lib/moshina';
 import { PdfSahifa, pdfYasash, qisqartirish, pdfMatn } from '@/lib/pdf';
@@ -30,10 +31,8 @@ export type HisobotNatijasi =
   | { holat: 'xato'; sabab: string };
 
 const sanaKorinishi = (s: string) => `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}`;
-const kgFormat = (n: number) => {
-  const [butun, kasr] = (Math.round(n * 10) / 10).toFixed(1).split('.');
-  return `${butun.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${kasr === '0' ? '' : '.' + kasr}`;
-};
+// Aniq son (yaxlitlanmaydi): 3 435,75
+const kgFormat = (n: number) => aniqSon(n);
 const sonFormat = (n: number) => String(n).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
 // Brak (metr): bo'lmasa "-"
 const brakFormat = (n: number) => (n > 0 ? kgFormat(n) : '-');

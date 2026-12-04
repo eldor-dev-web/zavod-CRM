@@ -1,4 +1,5 @@
 import React from 'react';
+import { aniqSon } from '@/lib/hisob';
 
 const OY_NOMLARI = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 
@@ -43,8 +44,8 @@ export default function BraklarJadvali({ kunlarMassivi, ishchilarBazasi, brakMaq
               <td className="pl-3 text-matn tabular-nums">
                 {kun}-{oyNomi}
               </td>
-              <td className={`text-center tabular-nums ${igna > 0 ? 'font-semibold text-xato' : 'text-matn-3'}`}>{igna > 0 ? `${igna} m` : '—'}</td>
-              <td className={`text-center tabular-nums ${lux > 0 ? 'font-semibold text-diqqat' : 'text-matn-3'}`}>{lux > 0 ? `${lux} m` : '—'}</td>
+              <td className={`text-center tabular-nums ${igna > 0 ? 'font-semibold text-xato' : 'text-matn-3'}`}>{igna > 0 ? `${aniqSon(igna)} m` : '—'}</td>
+              <td className={`text-center tabular-nums ${lux > 0 ? 'font-semibold text-diqqat' : 'text-matn-3'}`}>{lux > 0 ? `${aniqSon(lux)} m` : '—'}</td>
             </tr>
           );
         })}

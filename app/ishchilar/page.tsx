@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import IshchilarJadvali from '@/components/IshchilarJadvali';
 import XodimModal from '@/components/XodimModal';
-import { ishchiOyligi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
+import { aniqSon, ishchiOyligi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
 import { oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy, toshkentSana } from '@/lib/sana';
@@ -179,7 +179,7 @@ export default function IshchilarSahifasi() {
 
       <div className="grid grid-cols-2 gap-3 mb-4">
         <Korsatkich ixcham nomi="Ishchilar" qiymat={haqiqiyIshchilar.length} birlik="nafar" />
-        <Korsatkich ixcham nomi="Oylik jamg'armasi" qiymat={umumiyJamiOylik.toLocaleString('ru-RU')} birlik="UZS" />
+        <Korsatkich ixcham nomi="Oylik jamg'armasi" qiymat={aniqSon(umumiyJamiOylik)} birlik="UZS" />
       </div>
 
       <IshchilarJadvali

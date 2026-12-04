@@ -1,4 +1,5 @@
 import React, { useState } from 'react';
+import { aniqSon } from '@/lib/hisob';
 import { Tugma, cn } from '@/components/ui';
 
 // Davomat jadvali: № va Ism chapda qotib turadi, kunlar o'ngga suriladi.
@@ -184,7 +185,7 @@ export default function IshchilarJadvali({
                   <td className="px-3 text-right align-middle">
                     {jamiOylik > 0 ? (
                       <span className="text-sm font-bold text-yaxshi tabular-nums">
-                        {jamiOylik.toLocaleString('ru-RU')} <span className="text-[11px] font-semibold text-matn-3">UZS</span>
+                        {aniqSon(jamiOylik)} <span className="text-[11px] font-semibold text-matn-3">UZS</span>
                       </span>
                     ) : (
                       <span className="text-matn-3">—</span>

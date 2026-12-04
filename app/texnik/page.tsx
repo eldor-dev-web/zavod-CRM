@@ -1,5 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { aniqSon } from '@/lib/hisob';
 import {
   hisoblagichBoshlari,
   jiddiyroq,
@@ -25,7 +26,7 @@ import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 type Tur = 'kg' | 'kun';
 type Holat = LimitHolati['holat'];
 
-const sonFormat = (n: number) => Math.round(n).toLocaleString('ru-RU');
+const sonFormat = (n: number) => aniqSon(n); // aniq son (kg kasri ham), yaxlitlanmaydi
 const sanaKorinishi = (s: string) => (s ? `${s.slice(8, 10)}.${s.slice(5, 7)}.${s.slice(0, 4)}` : '');
 const vaqtKorinishi = (v: string) => `${sanaKorinishi(v.slice(0, 10))} ${v.slice(11, 16)}`;
 const birlik = (tur: Tur) => (tur === 'kg' ? 'kg' : 'kun');
@@ -250,7 +251,7 @@ export default function TexnikXizmatSahifasi() {
     const yozuv: HisoblagichYozuvi = {
       vaqt: toshkentVaqtMatni(),
       tur,
-      kg: Math.round(h.kg * 100) / 100,
+      kg: Math.round(h.kg * 1e6) / 1e6, // faqat kompyuter shovqini olib tashlanadi
       kun: h.kun,
       rulon: h.rulon,
       kgLimit: limit.kg ?? null,

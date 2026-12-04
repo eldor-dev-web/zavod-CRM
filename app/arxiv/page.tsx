@@ -1,5 +1,6 @@
 'use client';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { aniqSon } from '@/lib/hisob';
 import { arxivCsv, mahalliySmenaniOgirish, NUQSON_TURLARI, smenaJamisi, type ArxivSmena } from '@/lib/arxiv';
 import { sanagaKunQoshish, toshkentSana } from '@/lib/sana';
 import { tungimi } from '@/lib/smena';
@@ -7,7 +8,7 @@ import { moshinaRaqami } from '@/lib/moshina';
 import { SahifaSarlavhasi, SanaTanlash, Ogohlantirish, Korsatkich, BoshHolat, Tugma, Ikonka, cn } from '@/components/ui';
 import SanaQidiruvi from '@/components/SanaQidiruvi';
 
-const kgFormat = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+const kgFormat = (n: number) => aniqSon(n); // aniq son, yaxlitlanmaydi
 
 // Telefonda nuqson ustunlari qisqa nom bilan (Rulonlardagi tik jadval bilan bir xil)
 const QISQA: Record<string, string> = { Patlak: 'Pat.', 'Lyc xato': 'Lyc', 'Igna siniq': 'Igna', 'Yog izi': "Yog'", Kumas: 'Kum.' };

@@ -1,15 +1,14 @@
 'use client';
 import React, { useState } from 'react';
 import { tungimi, type SmenaNuqtasi } from '@/lib/smena';
+import { aniqSon } from '@/lib/hisob';
 import { Belgi, Ikonka, Ogohlantirish, Oyna, Tugma } from '@/components/ui';
 
 export type SmenaXulosasi = { moshina: number; rulon: number; kg: number };
 
 const sanaQisqa = (s: string) => s.split('-').reverse().slice(0, 2).join('.');
-export const kgFormat = (n: number) => {
-  const [b, k] = (Math.round(n * 10) / 10).toFixed(1).split('.');
-  return `${b.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${k === '0' ? '' : ',' + k}`;
-};
+// Aniq son (yaxlitlanmaydi)
+export const kgFormat = (n: number) => aniqSon(n);
 
 // "Smenani yakunlaysizmi?" oynasi
 export default function SmenaYakunlashOynasi({

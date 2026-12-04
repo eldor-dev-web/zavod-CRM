@@ -112,9 +112,20 @@ export function son(qiymat: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-// 1234567 -> "1 234 567"
+// ANIQ SON: kiritilganidek to'liq ko'rsatiladi — butun qismi ham, kasr qismi ham (2,25 -> "2,25"; 3435,75 -> "3 435,75").
+// Faqat kompyuter hisobidagi shovqin olib tashlanadi (2,5 + 0,1 = 2,6000000000000001 -> "2,6") — haqiqiy raqam tushib qolmaydi.
+// Ming xonalari bo'sh joy, kasr vergul bilan. Sahifalar, PDF'lar va bot — hammasi shu funksiyadan.
+export function aniqSon(n: number): string {
+  const x = Number(n);
+  if (!Number.isFinite(x)) return '0';
+  const toza = Math.round(x * 1e6) / 1e6;
+  const [butun, kasr] = String(Math.abs(toza)).split('.');
+  return `${toza < 0 ? '-' : ''}${butun.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${kasr ? ',' + kasr : ''}`;
+}
+
+// Pul (so'm): 1234567 -> "1 234 567". Hisobdan kasr chiqsa (34 499,25) — u ham ko'rsatiladi, yaxlitlanmaydi.
 export function pulFormat(summa: number): string {
-  return String(Math.round(summa)).replace(/\B(?=(\d{3})+(?!\d))/g, ' ');
+  return aniqSon(summa);
 }
 
 export function oyKunlariSoni(oy: string): number {

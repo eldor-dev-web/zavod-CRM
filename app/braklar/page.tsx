@@ -1,7 +1,7 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import BraklarJadvali from '@/components/BraklarJadvali';
-import { brakHisobi, faolIshchilar, oyKunlariSoni, operatormi, oySozlamasi, KALIT, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, type Ishchi } from '@/lib/hisob';
+import { aniqSon, brakHisobi, faolIshchilar, oyKunlariSoni, operatormi, oySozlamasi, KALIT, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, type Ishchi } from '@/lib/hisob';
 import { oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy } from '@/lib/sana';
@@ -146,8 +146,8 @@ export default function BraklarSahifasi() {
               <li key={i}>
                 {t.raqam} · {t.sana.slice(8, 10)}.{t.sana.slice(5, 7)} {String(t.smena).toUpperCase().includes('NOCH') ? 'NOCH' : 'DEN'} ·{' '}
                 {t.operator ? `"${t.operator}"` : 'operator yozilmagan'}
-                {t.igna > 0 && ` · igna ${t.igna} m`}
-                {t.lux > 0 && ` · lux ${t.lux} m`}
+                {t.igna > 0 && ` · igna ${aniqSon(t.igna)} m`}
+                {t.lux > 0 && ` · lux ${aniqSon(t.lux)} m`}
               </li>
             ))}
             {topilmadi.length > 6 && <li>va yana {topilmadi.length - 6} ta</li>}
@@ -156,9 +156,9 @@ export default function BraklarSahifasi() {
       )}
 
       <div className="grid grid-cols-[1fr_1fr_1.4fr] gap-2 md:gap-3 mb-4">
-        <Korsatkich ixcham nomi="Igna" qiymat={<span className="text-xato">{umumiyIgnaMetr}</span>} birlik="m" />
-        <Korsatkich ixcham nomi="Lux" qiymat={<span className="text-diqqat">{umumiyLuxMetr}</span>} birlik="m" />
-        <Korsatkich ixcham nomi="Jarima" qiymat={umumiyJarimaSummasi.toLocaleString('ru-RU')} birlik="so'm" />
+        <Korsatkich ixcham nomi="Igna" qiymat={<span className="text-xato">{aniqSon(umumiyIgnaMetr)}</span>} birlik="m" />
+        <Korsatkich ixcham nomi="Lux" qiymat={<span className="text-diqqat">{aniqSon(umumiyLuxMetr)}</span>} birlik="m" />
+        <Korsatkich ixcham nomi="Jarima" qiymat={aniqSon(umumiyJarimaSummasi)} birlik="so'm" />
       </div>
 
       <div className="bg-sirt border border-chiziq rounded-karta overflow-hidden">
@@ -200,12 +200,12 @@ export default function BraklarSahifasi() {
                         </div>
                       </td>
                       <td className={`text-center tabular-nums whitespace-nowrap ${item.jamiIgna > 0 ? 'font-semibold text-xato' : 'text-matn-3'}`}>
-                        {item.jamiIgna > 0 ? `${item.jamiIgna} m` : '—'}
+                        {item.jamiIgna > 0 ? `${aniqSon(item.jamiIgna)} m` : '—'}
                       </td>
                       <td className={`text-center tabular-nums whitespace-nowrap ${item.jamiLux > 0 ? 'font-semibold text-diqqat' : 'text-matn-3'}`}>
-                        {item.jamiLux > 0 ? `${item.jamiLux} m` : '—'}
+                        {item.jamiLux > 0 ? `${aniqSon(item.jamiLux)} m` : '—'}
                       </td>
-                      <td className="pr-3 text-right font-semibold text-matn tabular-nums whitespace-nowrap">{item.summa.toLocaleString('ru-RU')}</td>
+                      <td className="pr-3 text-right font-semibold text-matn tabular-nums whitespace-nowrap">{aniqSon(item.summa)}</td>
                     </tr>
                     {isTanlangan && (
                       <tr className="border-b border-chiziq">

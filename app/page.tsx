@@ -1,7 +1,7 @@
 'use client';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { ishchiOyligi, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA } from '@/lib/hisob';
+import { aniqSon, ishchiOyligi, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA } from '@/lib/hisob';
 import { oqish, oyIshchilari } from '@/lib/mahalliyXotira';
 import { oldingiOy, sanagaKunQoshish, toshkentOy, toshkentSana } from '@/lib/sana';
 import { OY_YOPILISH_KUNI } from '@/lib/oyQulfi';
@@ -14,14 +14,8 @@ import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 // Grafik ostidagi oy harflari (telefonda joy tor)
 const OY_HARFI = ['Y', 'F', 'M', 'A', 'M', 'I', 'I', 'A', 'S', 'O', 'N', 'D'];
 
-// 1245.5 -> "1 245,5"
-const kgFormat = (n: number) => (Number(n) || 0).toLocaleString('ru-RU', { maximumFractionDigits: 1 });
-
-// Telefonda katta summa qisqa: 48 600 000 -> "48,6 mln"
-function qisqaPul(n: number) {
-  if (n >= 1_000_000) return `${(n / 1_000_000).toFixed(1).replace('.', ',').replace(',0', '')} mln`;
-  return n.toLocaleString('ru-RU');
-}
+// Aniq son (yaxlitlanmaydi): 1245,75 -> "1 245,75"
+const kgFormat = (n: number) => aniqSon(Number(n) || 0);
 
 // Ma'lumot yuklanguncha raqam o'rnida (bir lahza "0" ko'rinib qolmasin)
 const Skelet = ({ className }: { className?: string }) => (
@@ -316,7 +310,7 @@ export default function AsosiyPanelSahifasi() {
       grafikDataArr.push({
         oyKodi,
         oyNomi: oyNomlari[i - 1],
-        jamiKg: Number(oylikHajm.toFixed(2)),
+        jamiKg: oylikHajm,
         jamiSoni: oylikSoni
       });
     }
@@ -329,15 +323,15 @@ export default function AsosiyPanelSahifasi() {
       jamiIgnaMetr: tempIgna,
       jamiLuxMetr: tempLux,
       faolIshchilarSoni: noyobIshchilar.length,
-      shuOyJamiKg: Number((yillikOylarKg[oy] || 0).toFixed(1)),
+      shuOyJamiKg: yillikOylarKg[oy] || 0,
       shuOyJamiSoni: yillikOylarSoni[oy] || 0,
       kechagiSana: kechaKorsatish,
       bugungiSana: `${bugunSanaStr.slice(8, 10)}.${bugunSanaStr.slice(5, 7)}`,
-      kechagiDenKg: Number(y_kechaDenKg.toFixed(2)),
+      kechagiDenKg: y_kechaDenKg,
       kechagiDenSoni: y_kechaDenSoni,
-      kechagiNochKg: Number(y_kechaNochKg.toFixed(2)),
+      kechagiNochKg: y_kechaNochKg,
       kechagiNochSoni: y_kechaNochSoni,
-      bugungiJamiKg: Number(y_bugunJamiKg.toFixed(2)),
+      bugungiJamiKg: y_bugunJamiKg,
       bugungiJamiSoni: y_bugunJamiSoni,
       grafikData: grafikDataArr,
       grafikMaxKg: grafikEngKopKg || 1
@@ -445,21 +439,14 @@ export default function AsosiyPanelSahifasi() {
               href="/ishchilar"
               nomi="Oylik jamg'armasi"
               qiymat={
-                yuklandi ? (
-                  <>
-                    <span className="md:hidden">{qisqaPul(statistika.jamiOylik)}</span>
-                    <span className="hidden md:inline">{statistika.jamiOylik.toLocaleString('ru-RU')}</span>
-                  </>
-                ) : (
-                  <Skelet />
-                )
+                yuklandi ? aniqSon(statistika.jamiOylik) : <Skelet />
               }
               izoh="so'm"
             />
             <Plitka
               href="/braklar"
               nomi="Jarimalar"
-              qiymat={yuklandi ? statistika.jamiJarima.toLocaleString('ru-RU') : <Skelet />}
+              qiymat={yuklandi ? aniqSon(statistika.jamiJarima) : <Skelet />}
               qiymatKlass="text-xato"
               izoh={`Brak: ${kgFormat(statistika.jamiIgnaMetr + statistika.jamiLuxMetr)} m`}
             />

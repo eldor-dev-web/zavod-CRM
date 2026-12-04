@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { faolIshchilar, operatormi } from '@/lib/hisob';
+import { aniqSon, faolIshchilar, operatormi } from '@/lib/hisob';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentSana } from '@/lib/sana';
 import { MOSHINA_KALIT, MOSHINA_PREFIKSI, moshinaRaqami, moshinalarSoni } from '@/lib/moshina';
@@ -233,7 +233,7 @@ export default function ApparatCard({
     setQidiruv(op.ism);
     setInfo({ ...info, operator: op.ism, operatorId: op.id });
   };
-  const kgFormat = (n: number) => n.toLocaleString('ru-RU', { maximumFractionDigits: 2 });
+  const kgFormat = (n: number) => aniqSon(n); // aniq son, yaxlitlanmaydi
 
   // Moshina raqami maydoni (MK- oldindan turadi, faqat raqam yoziladi)
   const raqamMaydoni = (katta: boolean) => (
