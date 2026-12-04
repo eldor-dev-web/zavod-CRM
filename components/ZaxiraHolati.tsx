@@ -1,20 +1,22 @@
 'use client';
 import React, { useEffect, useState } from 'react';
 import { Ikonka, oyMatni } from '@/components/ui';
-import { toshkentSana, toshkentVaqtMatni, sanagaKunQoshish } from '@/lib/sana';
+import { toshkentSana } from '@/lib/sana';
 
 type Holat = { sozlangan: boolean; sinov: boolean; oxirgi: { sana: string; vaqt: string } | null; xato: boolean };
 
-// "bugun 04:02" / "kecha 04:01" / "5-dekabr 04:00"
-function oxirgiMatni(o: { sana: string; vaqt: string }) {
-  const bugun = toshkentSana();
-  const soat = toshkentVaqtMatni(new Date(o.vaqt)).slice(11, 16);
-  if (o.sana === bugun) return `bugun ${soat}`;
-  if (o.sana === sanagaKunQoshish(bugun, -1)) return `kecha ${soat}`;
-  return `${Number(o.sana.slice(8, 10))}-${oyMatni(o.sana.slice(0, 7)).split(' ')[0].toLowerCase()} ${soat}`;
+const JADVAL = 'Har kuni 11:00 da kechagi kun zaxiraga olinadi';
+const kunFarqi = (a: string, b: string) => Math.round((Date.parse(a) - Date.parse(b)) / 86400000);
+
+// "5-dekabr" (boshqa yil bo'lsa — "31-dekabr 2026")
+function kunMatni(sana: string) {
+  const [oyNomi, yil] = oyMatni(sana.slice(0, 7)).split(' ');
+  const kun = `${Number(sana.slice(8, 10))}-${oyNomi.toLowerCase()}`;
+  return yil === toshkentSana().slice(0, 4) ? kun : `${kun} ${yil}`;
 }
 
-// Sozlamalar → "Zaxira" (faqat admin). Faqat holatni ko'rsatadi — tugma yo'q: zaxira har kecha 04:00 da o'zi olinadi.
+// Sozlamalar → "Zaxira" (faqat admin). Faqat holatni ko'rsatadi — tugma yo'q: zaxira har kuni 11:00 da o'zi olinadi.
+// Fayl kechagi sana bilan nomlanadi: "5-dekabr (to'liq)" — o'sha kunning kunduzgi va tungi smenasi to'liq ichida.
 export default function ZaxiraHolati() {
   const [holat, setHolat] = useState<Holat | null>(null);
 
@@ -41,17 +43,23 @@ export default function ZaxiraHolati() {
     };
   }, []);
 
-  const eskirgan = !!holat?.oxirgi && holat.oxirgi.sana < sanagaKunQoshish(toshkentSana(), -1); // 2 kun va undan ko'p
+  // Odatda oxirgi zaxira — kechagi kun. Ketma-ket 2 kun va undan ko'p olinmagan bo'lsa — qizil (Asosiy paneldagi "Diqqat" bilan bir xil)
+  const olinmagan = holat?.oxirgi ? kunFarqi(toshkentSana(), holat.oxirgi.sana) - 1 : 0;
+  const eskirgan = olinmagan >= 2;
+  const birinchisiOlinmadi = !!holat?.sozlangan && !holat.oxirgi && holat.xato;
   const yaxshi = !!holat?.sozlangan && !!holat.oxirgi && !eskirgan;
+  const sinov = holat?.sinov ? ' · sinov rejimi' : '';
+
+  const sarlavha = holat?.sozlangan && holat.oxirgi ? `Oxirgi zaxira: ${kunMatni(holat.oxirgi.sana)} (to'liq)` : 'Avtomatik zaxira';
   const izoh = !holat
     ? ''
     : !holat.sozlangan
       ? 'Sozlanmagan'
-      : holat.oxirgi
-        ? `Oxirgi: ${oxirgiMatni(holat.oxirgi)}${holat.sinov ? ' · sinov rejimi' : ''}`
-        : holat.xato
-          ? 'Olinmadi · tizim keyingi kechada yana urinadi'
-          : 'Har kecha 04:00 da avtomatik olinadi';
+      : eskirgan
+        ? `${olinmagan} kundan beri olinmadi · tizim har kuni o'zi urinadi`
+        : birinchisiOlinmadi
+          ? 'Olinmadi · tizim ertaga yana urinadi'
+          : JADVAL + sinov;
 
   return (
     <section className="mb-6">
@@ -66,14 +74,14 @@ export default function ZaxiraHolati() {
           <div className="flex min-h-16 items-center gap-3 px-3 md:px-4 py-2">
             <span
               className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full ${
-                yaxshi ? 'bg-asosiy-och text-asosiy' : holat.sozlangan ? 'bg-xato-och text-xato' : 'bg-sirt-2 text-matn-3'
+                eskirgan || birinchisiOlinmadi ? 'bg-xato-och text-xato' : holat.sozlangan ? 'bg-asosiy-och text-asosiy' : 'bg-sirt-2 text-matn-3'
               }`}
             >
               <Ikonka nom="arxiv" className="w-[18px] h-[18px]" />
             </span>
             <div className="min-w-0 flex-1">
-              <p className="text-[15px] text-matn">Avtomatik zaxira</p>
-              <p className={`truncate text-xs tabular-nums ${eskirgan || (holat.sozlangan && !holat.oxirgi && holat.xato) ? 'text-xato' : 'text-matn-3'}`}>{izoh}</p>
+              <p className="truncate text-[15px] text-matn">{sarlavha}</p>
+              <p className={`truncate text-xs ${eskirgan || birinchisiOlinmadi ? 'text-xato' : 'text-matn-3'}`}>{izoh}</p>
             </div>
             {yaxshi && (
               <span className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-yaxshi-och px-2.5 py-1 text-xs font-semibold text-yaxshi">

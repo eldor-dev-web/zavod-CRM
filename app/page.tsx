@@ -114,22 +114,24 @@ async function diqqatBandlari(): Promise<DiqqatBandi[]> {
     bandlar.push({ kalit: 'telegram', ikonka: 'malumot', href: '/sozlamalar', sarlavha: 'Oylik PDF hech kimga bormaydi', izoh: 'Admin Telegramga ulanmagan' });
   }
 
-  // 6. Avtomatik zaxira (har kecha 04:00): sozlanmagan yoki 2 kundan beri olinmagan
+  // 6. Avtomatik zaxira (har kuni 11:00 da kechagi kun): sozlanmagan yoki ketma-ket 2 kun olinmagan.
+  // Odatda oxirgi zaxira — kechagi kun (11:00 gacha — undan oldingi kun). Bugungi 1 kunlik kechikish — adminga Telegram yetadi.
   if (zaxira && typeof zaxira.sozlangan === 'boolean') {
     const oxirgi: string | undefined = zaxira.oxirgi?.sana;
+    const olinmagan = oxirgi ? kunFarqi(bugun, oxirgi) - 1 : 0; // nechta kun zaxirasi ketma-ket olinmadi
     if (!zaxira.sozlangan) {
       bandlar.push({ kalit: 'zaxira', ikonka: 'malumot', href: '/sozlamalar', sarlavha: 'Zaxira sozlanmagan', izoh: "Ma'lumotlar zaxiraga olinmayapti" });
-    } else if (oxirgi && kunFarqi(bugun, oxirgi) >= 2) {
+    } else if (oxirgi && olinmagan >= 2) {
       bandlar.push({
         kalit: 'zaxira',
         ikonka: 'ogohlantirish',
         href: '/sozlamalar',
         xato: true,
-        sarlavha: `Zaxira ${kunFarqi(bugun, oxirgi)} kundan beri olinmadi`,
-        izoh: `Oxirgisi: ${Number(oxirgi.slice(8, 10))}-${oyNomiKichik(oxirgi.slice(0, 7))}`
+        sarlavha: `Zaxira ${olinmagan} kundan beri olinmadi`,
+        izoh: `Oxirgisi: ${Number(oxirgi.slice(8, 10))}-${oyNomiKichik(oxirgi.slice(0, 7))} (to'liq)`
       });
     } else if (!oxirgi && zaxira.xato) {
-      bandlar.push({ kalit: 'zaxira', ikonka: 'ogohlantirish', href: '/sozlamalar', xato: true, sarlavha: 'Zaxira olinmadi', izoh: 'Tizim keyingi kechada yana urinadi' });
+      bandlar.push({ kalit: 'zaxira', ikonka: 'ogohlantirish', href: '/sozlamalar', xato: true, sarlavha: 'Zaxira olinmadi', izoh: 'Tizim ertaga yana urinadi' });
     }
   }
 

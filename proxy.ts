@@ -6,7 +6,7 @@ import { BOSH_SAHIFA, SESSIYA_COOKIE, sessiyaniTekshirish, type Rol } from '@/li
 // Tizimga kirmasdan ochiladigan API manzillar
 // /api/hisobot/kunlik — Vercel'ning kunlik avtomatik chaqiruvi (o'zi CRON_SECRET bilan tekshiradi)
 // /api/hisobot/tekshir — tashqi budilnik (cron-job.org) har 15 daqiqada chaqiradi (o'zi CRON_SECRET bilan tekshiradi)
-// /api/zaxira/olish — Vercel'ning har kechagi avtomatik zaxirasi (o'zi CRON_SECRET bilan tekshiradi)
+// /api/zaxira/olish — Vercel'ning har kungi avtomatik zaxirasi, 11:00 (o'zi CRON_SECRET bilan tekshiradi)
 const OCHIQ_API = ['/api/auth/login', '/api/auth/logout', '/api/telegram', '/api/hisobot/kunlik', '/api/hisobot/tekshir', '/api/zaxira/olish'];
 
 // Sahifalarga kim kira oladi (Sidebar menyusi bilan bir xil)

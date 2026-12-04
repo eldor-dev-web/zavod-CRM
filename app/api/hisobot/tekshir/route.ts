@@ -13,7 +13,7 @@ export const maxDuration = 60;
 // Faqat yuborilmay qolgan narsani yuboradi (yuborilgani qayta ketmaydi):
 //  1) tugagan smenaga 3 soat bo'lgan va hisoboti hali yuborilmagan bo'lsa — kanalga;
 //  2) o'tgan oy oylik qaydnomasi hali ketmagan bo'lsa (6-sanadan, 08:00 dan keyin) — adminga;
-//  3) bugungi zaxira (04:00) olinmay qolgan bo'lsa — 12:00 dan keyin bir marta yana urinadi; bu ham bo'lmasa adminga bitta xabar (lib/zaxira.ts).
+//  3) kechagi kun zaxirasi (11:00) olinmay qolgan bo'lsa — 12:00 dan keyin bir marta yana urinadi; bu ham bo'lmasa adminga bitta xabar (lib/zaxira.ts).
 // Tuzatilgan smena hisobotlari bu yerda emas — kunlik 08:00 tekshiruvda (/api/hisobot/kunlik) almashtiriladi.
 export async function GET(req: NextRequest) {
   const kalit = process.env.CRON_SECRET;
