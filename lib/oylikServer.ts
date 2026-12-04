@@ -34,13 +34,26 @@ export async function oyIshchilari(oy: string): Promise<Ishchi[]> {
   return faolIshchilar(await xotiradanOlish<unknown>(KALIT.ishchilar(oy), []));
 }
 
-// Yangi oyga ishchilarni ko'chirish (server kafolati, har kuni 08:00 — /api/hisobot/kunlik).
-// Bu oy ro'yxati bazada yo'q yoki bo'sh bo'lsa — oxirgi to'liq oydagi HAMMA xodim barcha ma'lumoti va o'sha ID bilan ko'chiriladi.
-// Telefon/kompyuter ham xuddi shunday qiladi (lib/mahalliyXotira.ts); qaysi biri birinchi bo'lsa — o'sha ko'chiradi.
-export async function oyIshchilariniTaminlash(oy: string): Promise<{ holat: 'bor' | 'kochirildi' | 'manba_yoq'; soni?: number; manba?: string }> {
+// Yangi oyga ishchilarni ko'chirish — oyiga BIR MARTA, faqat 1-sanada (/api/hisobot/kunlik, 08:00).
+// Bu oy hali ko'chirilmagan (belgi yo'q) va ro'yxat bo'sh bo'lsa — oxirgi to'liq oydagi HAMMA xodim barcha ma'lumoti
+// va o'sha ID bilan ko'chiriladi. Ro'yxat allaqachon to'la bo'lsa (qurilma ertaroq ko'chirgan yoki admin tuzgan) —
+// faqat belgi qo'yiladi. Belgi bor oyda ro'yxatga boshqa hech qachon tegilmaydi.
+const kochirishBelgisi = (oy: string) => `zavod_kochirildi_ishchilar_${oy}`;
+
+export async function oyIshchilariniTaminlash(oy: string): Promise<{ holat: 'oldin_kochirilgan' | 'bor' | 'kochirildi' | 'manba_yoq'; soni?: number; manba?: string }> {
+  const belgi = kochirishBelgisi(oy);
+  if (await prisma.tizimXotira.findUnique({ where: { kalit: belgi }, select: { kalit: true } })) return { holat: 'oldin_kochirilgan' };
+  const belgiQoy = async (q: Record<string, unknown>) => {
+    // Brauzer qanday saqlasa, shunday (matn ko'rinishida)
+    await prisma.tizimXotira.create({ data: { kalit: belgi, qiymat: JSON.stringify({ ...q, vaqt: new Date().toISOString() }) } }).catch(() => {});
+  };
+
   const kalit = KALIT.ishchilar(oy);
   const mavjud = await prisma.tizimXotira.findUnique({ where: { kalit } });
-  if (mavjud && faolIshchilar(jsonOchish<unknown>(mavjud.qiymat, [])).length > 0) return { holat: 'bor' };
+  if (mavjud && faolIshchilar(jsonOchish<unknown>(mavjud.qiymat, [])).length > 0) {
+    await belgiQoy({ holat: 'bor' });
+    return { holat: 'bor' };
+  }
 
   const oldingilar = await prisma.tizimXotira.findMany({
     where: { kalit: { startsWith: 'zavod_ishchilar_', lt: kalit } },
@@ -50,7 +63,6 @@ export async function oyIshchilariniTaminlash(oy: string): Promise<{ holat: 'bor
   for (const r of oldingilar) {
     const xodimlar = faolIshchilar(jsonOchish<unknown>(r.qiymat, []));
     if (xodimlar.length === 0) continue;
-    // Brauzer qanday saqlasa, shunday (matn ko'rinishida) — qurilmalar o'zgarishsiz qabul qiladi
     const qiymat = JSON.stringify(xodimlar.map((x) => ({ ...x, ism: String(x.ism).trim() })));
     try {
       if (mavjud) {
@@ -63,6 +75,7 @@ export async function oyIshchilariniTaminlash(oy: string): Promise<{ holat: 'bor
     } catch {
       return { holat: 'bor' }; // boshqa qurilma hozirgina yaratdi
     }
+    await belgiQoy({ manba: r.kalit.slice(-7), soni: xodimlar.length });
     return { holat: 'kochirildi', soni: xodimlar.length, manba: r.kalit.slice(-7) };
   }
   return { holat: 'manba_yoq' };

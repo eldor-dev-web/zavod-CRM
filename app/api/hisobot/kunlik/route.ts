@@ -13,7 +13,7 @@ export const maxDuration = 60;
 //    (masalan, kg keyin yozilgan) — kanaldagi o'sha xabar ichida PDF almashtiriladi. O'zgarmaganlari qayta ketmaydi.
 //    Hozirgina tugagan smena (almashganiga 3 soat bo'lmagan) bu yerda yuborilmaydi — 3 soatdan keyin ketadi.
 // 2) Oyning 6-sanasidan boshlab: o'tgan oy oylik qaydnomasi adminga (bir marta, lib/oylikQaydnoma.ts).
-// 3) Joriy oy ishchilar ro'yxati bo'sh bo'lsa — o'tgan oydagi hamma xodim ko'chiriladi (lib/oylikServer.ts).
+// 3) Har oyning 1-sanasida (oyiga bir marta): o'tgan oydagi hamma xodim yangi oyga ko'chiriladi (lib/oylikServer.ts).
 // Har bir qism alohida: biri xato bersa ham, qolgani ishlaydi.
 export async function GET(req: NextRequest) {
   const kalit = process.env.CRON_SECRET;
@@ -23,13 +23,15 @@ export async function GET(req: NextRequest) {
 
   const bugun = toshkentSana();
 
-  // Yangi oy: ishchilar ro'yxati (boshqa ishlardan oldin — oylik hisobi va bot shu ro'yxatga tayanadi)
-  let ishchilar: unknown;
-  try {
-    ishchilar = await oyIshchilariniTaminlash(bugun.slice(0, 7));
-  } catch (e) {
-    console.error('Ishchilarni yangi oyga ko\'chirib bo\'lmadi:', e);
-    ishchilar = { holat: 'xato' };
+  // Yangi oy (faqat 1-sanada, oyiga bir marta): ishchilar ro'yxati o'tgan oydan ko'chiriladi. Boshqa kunlari tegilmaydi.
+  let ishchilar: unknown = null;
+  if (bugun.endsWith('-01')) {
+    try {
+      ishchilar = await oyIshchilariniTaminlash(bugun.slice(0, 7));
+    } catch (e) {
+      console.error('Ishchilarni yangi oyga ko\'chirib bo\'lmadi:', e);
+      ishchilar = { holat: 'xato' };
+    }
   }
 
   const natijalar: Record<string, unknown>[] = [];
