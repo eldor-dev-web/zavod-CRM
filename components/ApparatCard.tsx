@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { aniqSon, faolIshchilar, operatormi } from '@/lib/hisob';
+import { aniqSon, faolIshchilar, metrTozalash, operatormi } from '@/lib/hisob';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentSana } from '@/lib/sana';
 import { MOSHINA_KALIT, MOSHINA_PREFIKSI, moshinaRaqami, moshinalarSoni } from '@/lib/moshina';
@@ -180,6 +180,8 @@ export default function ApparatCard({
   }, [menyuOchiq]);
 
   const nuqsonTurlari = ["Patlak", "Lyc xato", "Igna siniq", "Yog izi", "Kumas"];
+  // Pulga ta'sir qiladigan ikki brak — metrda: faqat raqam va nuqta, yonida "m". Qolgan nuqsonlar — erkin matn.
+  const METR_NUQSONLAR = ['Igna siniq', 'Lyc xato'];
 
   const handleKgChange = (index: number, qiymat: string) => {
     if (readOnly || !kontrolchiHuquqi) return; 
@@ -443,26 +445,38 @@ export default function ApparatCard({
                   />
                 </td>
                 {nuqsonTurlari.map((n) => {
-                  const q = String(r.nuqsonlar?.[n] ?? '');
+                  const metr = METR_NUQSONLAR.includes(n);
+                  const asl = String(r.nuqsonlar?.[n] ?? '');
+                  const q = metr ? asl.replace(/,/g, '.') : asl; // eski "0,5" yozuvlar ham nuqta bilan ko'rinadi
                   const bor = q.trim() !== '';
+                  // "m" raqamdan keyin: raqam yozilganda chiqadi, o'chirilganda yo'qoladi (bazaga faqat son yoziladi)
+                  const metrBelgisi = metr && /\d/.test(q) && /^[\d.]*$/.test(q);
                   return (
                     <td key={n} className={`p-0 border-l border-chiziq ${bor ? 'bg-xato-och' : ''}`}>
                       {yangi ? null : (
-                        <input
-                          type="text"
-                          inputMode="text"
-                          autoCapitalize="off"
-                          autoCorrect="off"
-                          spellCheck={false}
-                          disabled={!kgOchiq}
-                          value={q}
-                          onChange={(e) => handleNuqsonChange(idx, n, e.target.value)}
-                          placeholder="·"
-                          aria-label={`${idx + 1}-rulon ${n}`}
-                          className={`w-full h-11 px-0.5 text-center text-base bg-transparent outline-none placeholder:text-matn-3 focus:bg-diqqat-och ${
-                            bor ? 'font-bold text-xato disabled:text-xato' : 'text-matn disabled:text-matn'
-                          }`}
-                        />
+                        <div className="relative">
+                          <input
+                            type="text"
+                            inputMode={metr ? 'decimal' : 'text'}
+                            autoCapitalize="off"
+                            autoCorrect="off"
+                            spellCheck={false}
+                            disabled={!kgOchiq}
+                            value={q}
+                            onChange={(e) => handleNuqsonChange(idx, n, metr ? metrTozalash(e.target.value) : e.target.value)}
+                            placeholder="·"
+                            aria-label={`${idx + 1}-rulon ${n}${metr ? ', metr' : ''}`}
+                            className={`w-full h-11 ${metrBelgisi ? 'pl-0.5 pr-3' : 'px-0.5'} text-center text-base bg-transparent outline-none placeholder:text-matn-3 focus:bg-diqqat-och ${
+                              bor ? 'font-bold text-xato disabled:text-xato' : 'text-matn disabled:text-matn'
+                            }`}
+                          />
+                          {metrBelgisi && (
+                            <span aria-hidden className="pointer-events-none absolute inset-0 flex items-center justify-center pl-0.5 text-base font-bold">
+                              <span className="invisible whitespace-pre">{q}</span>
+                              <span className="w-3 pl-0.5 text-left text-xs font-semibold text-xato">m</span>
+                            </span>
+                          )}
+                        </div>
                       )}
                     </td>
                   );

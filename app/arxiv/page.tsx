@@ -117,7 +117,7 @@ function ArxivMoshina({ m }: { m: ArxivSmena['moshinalar'][number] }) {
                 <td className="text-xs text-matn-3 tabular-nums">{r.tartib}</td>
                 <td className="border-l border-chiziq text-base font-bold text-yaxshi tabular-nums">{r.kg !== null ? kgFormat(r.kg) : '—'}</td>
                 {NUQSON_TURLARI.map((n) => {
-                  const q = r.nuqsonlar[n];
+                  const q = n === 'Igna siniq' || n === 'Lyc xato' ? (r.nuqsonlar[n] || '').replace(/,/g, '.') : r.nuqsonlar[n];
                   return (
                     <td key={n} className={cn('border-l border-chiziq text-base truncate px-0.5', q ? 'bg-xato-och font-bold text-xato' : 'text-matn-3')}>
                       {q || '·'}

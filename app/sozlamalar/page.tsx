@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { KALIT, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, tarixniYangilash, type OySozlamasi } from '@/lib/hisob';
+import { KALIT, metrTozalash, son, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, tarixniYangilash, type OySozlamasi } from '@/lib/hisob';
 import { oqish } from '@/lib/mahalliyXotira';
 import { oldingiOy, toshkentOy } from '@/lib/sana';
 import { MOSHINA_KALIT, moshinalarSoni } from '@/lib/moshina';
@@ -56,6 +56,31 @@ function SonMaydon({
         {...qolgan}
       />
       {birlik && <span className="shrink-0 text-xs text-matn-3">{birlik}</span>}
+    </label>
+  );
+}
+
+// Metr maydoni (brak me'yori): kasr nuqta bilan — "0.5". Vergul nuqtaga aylanadi, harf yozilmaydi.
+// Yozilayotgan matn ("0.") o'zida saqlanadi; boshqa qurilmadan qiymat o'zgarsa — o'shani ko'rsatadi.
+function MetrMaydon({ qiymat, ozgartirish, ...qolgan }: { qiymat: number; ozgartirish: (n: number) => void } & Omit<React.InputHTMLAttributes<HTMLInputElement>, 'value' | 'onChange'>) {
+  const [matn, setMatn] = useState(qiymat ? String(qiymat) : '');
+  const korinish = son(matn) === qiymat ? matn : String(qiymat);
+  return (
+    <label className="flex h-10 w-32 shrink-0 items-center gap-1 rounded-boshqaruv border border-chiziq-2 bg-sirt px-2.5 focus-within:border-asosiy focus-within:ring-2 focus-within:ring-asosiy/20">
+      <input
+        type="text"
+        inputMode="decimal"
+        value={korinish}
+        placeholder="0"
+        onChange={(e) => {
+          const t = metrTozalash(e.target.value);
+          setMatn(t);
+          ozgartirish(son(t));
+        }}
+        className="w-full min-w-0 bg-transparent text-right text-base md:text-sm font-semibold text-matn tabular-nums outline-none placeholder:text-matn-3"
+        {...qolgan}
+      />
+      <span className="shrink-0 text-xs text-matn-3">m</span>
     </label>
   );
 }
@@ -182,8 +207,8 @@ export default function SozlamalarSahifasi() {
     lavozimniSaqlash(lavozimlar.filter((l) => l.id !== id));
   };
 
-  const meyyorniOzgartirish = (tur: string, qiymat: string) => {
-    const num = Number(qiymat.replace(/\D/g, '')) || 0;
+  // Me'yor metrda, kasr bilan (0.5) — nuqta o'chirilmaydi
+  const meyyorniOzgartirish = (tur: string, num: number) => {
     const yangi = { ...brakMeyyori, [tur]: num };
     setBrakMeyyori(yangi);
     localStorage.setItem('zavod_brak_meyyori', JSON.stringify(yangi));
@@ -251,10 +276,10 @@ export default function SozlamalarSahifasi() {
           <SonMaydon qiymat={Number(brakStavkalari.luxXatosi) || 0} ozgartirish={(n) => narxniOzgartirish('luxXatosi', String(n))} birlik="so'm" aria-label="Lux xato jarimasi" />
         </Qator>
         <Qator nomi="Igna me'yori">
-          <SonMaydon qiymat={Number(brakMeyyori.igna) || 0} ozgartirish={(n) => meyyorniOzgartirish('igna', String(n))} birlik="m" aria-label="Igna me'yori" />
+          <MetrMaydon qiymat={Number(brakMeyyori.igna) || 0} ozgartirish={(n) => meyyorniOzgartirish('igna', n)} aria-label="Igna me'yori" />
         </Qator>
         <Qator nomi="Lux me'yori">
-          <SonMaydon qiymat={Number(brakMeyyori.lux) || 0} ozgartirish={(n) => meyyorniOzgartirish('lux', String(n))} birlik="m" aria-label="Lux me'yori" />
+          <MetrMaydon qiymat={Number(brakMeyyori.lux) || 0} ozgartirish={(n) => meyyorniOzgartirish('lux', n)} aria-label="Lux me'yori" />
         </Qator>
       </Bolim>
 

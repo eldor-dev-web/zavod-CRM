@@ -112,18 +112,26 @@ export function son(qiymat: unknown): number {
   return Number.isFinite(n) ? n : 0;
 }
 
-// ANIQ SON: kiritilganidek to'liq ko'rsatiladi — butun qismi ham, kasr qismi ham (2,25 -> "2,25"; 3435,75 -> "3 435,75").
-// Faqat kompyuter hisobidagi shovqin olib tashlanadi (2,5 + 0,1 = 2,6000000000000001 -> "2,6") — haqiqiy raqam tushib qolmaydi.
-// Ming xonalari bo'sh joy, kasr vergul bilan. Sahifalar, PDF'lar va bot — hammasi shu funksiyadan.
+// BRAK METRI (Igna siniq, Lyc xato, me'yor) kiritilganda: faqat raqam va bitta nuqta qoladi.
+// Vergul nuqtaga aylanadi (telefon klaviaturasida vergul bo'lsa ham), harf va bo'sh joy yozilmaydi: "0,5" -> "0.5", "1m" -> "1".
+export function metrTozalash(qiymat: string): string {
+  const t = String(qiymat ?? '').replace(/,/g, '.').replace(/[^\d.]/g, '');
+  const nuqta = t.indexOf('.');
+  return nuqta === -1 ? t : t.slice(0, nuqta + 1) + t.slice(nuqta + 1).replace(/\./g, '');
+}
+
+// ANIQ SON: kiritilganidek to'liq ko'rsatiladi — butun qismi ham, kasr qismi ham (2.25 -> "2.25"; 3435.75 -> "3 435.75").
+// Faqat kompyuter hisobidagi shovqin olib tashlanadi (2.5 + 0.1 = 2.6000000000000001 -> "2.6") — haqiqiy raqam tushib qolmaydi.
+// Ming xonalari bo'sh joy, kasr nuqta bilan. Sahifalar, PDF'lar va bot — hammasi shu funksiyadan.
 export function aniqSon(n: number): string {
   const x = Number(n);
   if (!Number.isFinite(x)) return '0';
   const toza = Math.round(x * 1e6) / 1e6;
   const [butun, kasr] = String(Math.abs(toza)).split('.');
-  return `${toza < 0 ? '-' : ''}${butun.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${kasr ? ',' + kasr : ''}`;
+  return `${toza < 0 ? '-' : ''}${butun.replace(/\B(?=(\d{3})+(?!\d))/g, ' ')}${kasr ? '.' + kasr : ''}`;
 }
 
-// Pul (so'm): 1234567 -> "1 234 567". Hisobdan kasr chiqsa (34 499,25) — u ham ko'rsatiladi, yaxlitlanmaydi.
+// Pul (so'm): 1234567 -> "1 234 567". Hisobdan kasr chiqsa (34 499.25) — u ham ko'rsatiladi, yaxlitlanmaydi.
 export function pulFormat(summa: number): string {
   return aniqSon(summa);
 }

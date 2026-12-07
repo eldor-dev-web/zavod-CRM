@@ -167,13 +167,13 @@ const sonFormat = (n: number) => aniqSon(n);
 export const metrFormat = (n: number) => aniqSon(n);
 const ishorali = (n: number, f: (x: number) => string) => (n > 0 ? `+${f(n)}` : f(n));
 
-// O'tgan oy bilan farq matni: "+7 500 000 (+4,7%)"
+// O'tgan oy bilan farq matni: "+7 500 000 (+4.7%)"
 export function farqMatni(oldin: number, hozir: number, f: (x: number) => string): string {
   const farq = hozir - oldin;
   if (Math.abs(farq) < 0.05) return '0';
   if (oldin === 0) return ishorali(farq, f);
   const foiz = Math.round((farq / oldin) * 1000) / 10;
-  return `${ishorali(farq, f)} (${foiz > 0 ? '+' : ''}${String(foiz).replace('.', ',')}%)`;
+  return `${ishorali(farq, f)} (${foiz > 0 ? '+' : ''}${String(foiz)}%)`;
 }
 
 export type QaydnomaChizmasi = {

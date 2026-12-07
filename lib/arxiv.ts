@@ -150,7 +150,8 @@ export function arxivCsv(smenalar: ArxivSmena[]): string {
           [
             s.sana, s.smena, s.kontrolchi, s.master, m.raqam, m.operator, m.talimoti, m.brend, m.ip, m.lot,
             r.tartib, r.vaqt, r.kg === null ? '' : String(r.kg).replace('.', ','),
-            ...NUQSON_TURLARI.map((n) => r.nuqsonlar[n] || '')
+            // Excel (rus/o'zbek sozlamasi) kasrni faqat vergul bilan taniydi: kg va brak metrlari faylda vergul bilan
+            ...NUQSON_TURLARI.map((n) => (n === 'Igna siniq' || n === 'Lyc xato' ? (r.nuqsonlar[n] || '').replace(/\./g, ',') : r.nuqsonlar[n] || ''))
           ]
             .map(katak)
             .join(';')
