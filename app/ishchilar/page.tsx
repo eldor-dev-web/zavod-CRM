@@ -2,13 +2,13 @@
 import React, { useState, useEffect } from 'react';
 import IshchilarJadvali from '@/components/IshchilarJadvali';
 import XodimModal from '@/components/XodimModal';
-import { aniqSon, ishchiOyligi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
-import { oqish } from '@/lib/mahalliyXotira';
+import { aniqSon, avansdaIsmniAlmashtirish, ishchiOyligi, ismKaliti, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, takrorIsmlar, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
+import { joriyRol, oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy, toshkentSana } from '@/lib/sana';
 import { oyYopilganmi } from '@/lib/oyQulfi';
 import { davomatKatakYozish, davomatKeshKaliti, davomatOyi, davomatOyiniYangilash } from '@/lib/sinxron';
-import { SahifaSarlavhasi, OyTanlash, Korsatkich, tasdiqla } from '@/components/ui';
+import { SahifaSarlavhasi, OyTanlash, Korsatkich, Ogohlantirish, tasdiqla, xabarBer } from '@/components/ui';
 import ZiddiyatOgohlantirish from '@/components/ZiddiyatOgohlantirish';
 import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 
@@ -26,12 +26,15 @@ export default function IshchilarSahifasi() {
   // Ekrandagi ro'yxat qaysi oyniki: oy almashtirilganda bir oyning ro'yxati boshqa oyning ustiga yozilmasligi uchun
   const [royxatOyi, setRoyxatOyi] = useState('');
   const [bugun, setBugun] = useState('');
+  // Kirgan foydalanuvchi roli: mavjud xodimning ismini faqat admin o'zgartiradi
+  const [rol, setRol] = useState('');
   // Oy yopilgan (6-sanadan keyin o'tgan oy): davomat va ishchilar ro'yxatini hech kim o'zgartira olmaydi
   const yopiq = !!tanlanganOy && !!bugun && oyYopilganmi(tanlanganOy, bugun);
 
   useEffect(() => {
     setTanlanganOy(toshkentOy());
     setBugun(toshkentSana());
+    setRol(joriyRol());
 
     setSozlamaTarixi(oqish(KALIT.sozlamaTarixi, {}));
     const saqlanganQoshimcha = localStorage.getItem('zavod_operator_qoshimcha');
@@ -89,14 +92,37 @@ export default function IshchilarSahifasi() {
     }
   );
 
-  const xodimniSaqlash = (xodimData: { id?: Ishchi['id']; ism: string; lavozimi: string; telefon: string }) => {
+  const xodimniSaqlash = async (xodimData: { id?: Ishchi['id']; ism: string; lavozimi: string; telefon: string }) => {
     if (yopiq) return;
-    setIsModified(true);
     if (xodimData.id) {
+      const eski = ishchilar.find((i) => i.id === xodimData.id);
+      // Ism o'zgardi (faqat admin): shu oy Avans daftaridagi shu xodimning qatorlari ham yangi ismga o'tadi
+      if (eski && ismKaliti(eski.ism) !== ismKaliti(xodimData.ism)) {
+        if (rol !== 'admin') return;
+        const eskiIsm = String(eski.ism ?? '').trim();
+        const kalit = KALIT.eslatmalar(tanlanganOy);
+        const ismlar = faolIshchilar(ishchilar).map((i) => String(i.ism ?? '').trim());
+        const r = avansdaIsmniAlmashtirish(localStorage.getItem(kalit) || '', eskiIsm, xodimData.ism, ismlar);
+        // Eski ism 2 ta xodimda bo'lsa — qatorlar qaysi biriniki noma'lum, avtomatik o'zgartirilmaydi
+        if (r.takror > 0) {
+          const ha = await tasdiqla({
+            sarlavha: `«${eskiIsm}» nomli ${r.takror} ta avans qatori bor`,
+            matn: `Ism o'zgargach, ular qolgan «${eskiIsm}»ga hisoblanadi. Ular boshqa xodimniki bo'lsa, Avans daftarida o'chirib, «+ Xodim» orqali qaytadan qo'shing.`,
+            tasdiqMatni: 'Davom etish'
+          });
+          if (!ha) return;
+        }
+        if (r.soni > 0) {
+          localStorage.setItem(kalit, r.matn);
+          xabarBer(`Avans daftaridagi ${r.soni} ta qator ham yangilandi`);
+        }
+      }
+      setIsModified(true);
       setIshchilar((prev) =>
         prev.map((item) => (item.id === xodimData.id ? { ...item, ...xodimData } : item))
       );
     } else {
+      setIsModified(true);
       const yangi = {
         id: Date.now(),
         ism: xodimData.ism,
@@ -184,6 +210,8 @@ export default function IshchilarSahifasi() {
   );
 
   const haqiqiyIshchilar = faolIshchilar(ishchilar);
+  // Avvaldan qolgan takror ismlar (eski ma'lumot): avansi hech kimga hisoblanmaydi, shuning uchun doim ko'rinib turadi
+  const takrorlar = takrorIsmlar(ishchilar);
   const umumiyJamiOylik = haqiqiyIshchilar.reduce((jami, ishchi) => jami + oylikniHisoblash(ishchi).hisoblangan, 0);
 
   return (
@@ -192,6 +220,14 @@ export default function IshchilarSahifasi() {
 
 
       <ZiddiyatOgohlantirish tur="xodim" kalit={KALIT.ishchilar(tanlanganOy)} />
+
+      {takrorlar.length > 0 && (
+        <div className="mb-4">
+          <Ogohlantirish tur="xato">
+            Ro&apos;yxatda bir xil ism bor: {takrorlar.map((t) => `«${t.ism}» (${t.soni} ta)`).join(', ')}. Birini o&apos;zgartiring, aks holda avansi hech kimga hisoblanmaydi.
+          </Ogohlantirish>
+        </div>
+      )}
 
       <div className="grid grid-cols-2 gap-3 mb-4">
         <Korsatkich ixcham nomi="Ishchilar" qiymat={haqiqiyIshchilar.length} birlik="nafar" />
@@ -226,6 +262,8 @@ export default function IshchilarSahifasi() {
         lavozimlarBazasi={lavozimlarBazasi}
         saqlash={xodimniSaqlash}
         ochirish={xodimniOchirish}
+        ishchilar={ishchilar}
+        ismniOzgartiraOladi={rol === 'admin'}
       />
     </div>
   );

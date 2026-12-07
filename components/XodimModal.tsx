@@ -1,6 +1,7 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import { Oyna, Maydon, Tanlash, Tugma } from '@/components/ui';
+import { faolIshchilar, ismKaliti, type Ishchi } from '@/lib/hisob';
 
 interface XodimModalProps {
   ochiq: boolean;
@@ -9,10 +10,14 @@ interface XodimModalProps {
   lavozimlarBazasi: any[];
   saqlash: (xodimData: { id?: number | string; ism: string; lavozimi: string; telefon: string }) => void;
   ochirish?: (id: number | string, ism: string) => void;
+  // Shu oy ro'yxati: takror ismni tekshirish uchun
+  ishchilar?: Ishchi[];
+  // Mavjud xodimning ismini o'zgartirish (faqat admin)
+  ismniOzgartiraOladi?: boolean;
 }
 
 // Xodim qo'shish / tahrirlash oynasi (telefonda pastdan chiqadi)
-export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBazasi, saqlash, ochirish }: XodimModalProps) {
+export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBazasi, saqlash, ochirish, ishchilar = [], ismniOzgartiraOladi = true }: XodimModalProps) {
   const [ism, setIsm] = useState('');
   const [lavozimi, setLavozimi] = useState('');
   const [telefon, setTelefon] = useState('');
@@ -31,12 +36,21 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
     setXatolik({});
   }, [tanlanganXodim, ochiq, lavozimlarBazasi]);
 
+  // Takror ism: shu oy ro'yxatida boshqa xodimda bor bo'lsa (tahrirlanayotgan xodimning o'zi hisobga olinmaydi).
+  // Katta-kichik harf, ortiqcha bo'sh joy va tutuq belgisining turi farq qilmaydi (lib/hisob.ts ismKaliti).
+  const royxat = faolIshchilar(ishchilar);
+  const takrorQator = ism.trim() ? royxat.findIndex((x) => x.id !== tanlanganXodim?.id && ismKaliti(x.ism) === ismKaliti(ism)) : -1;
+  const takrorXabari = takrorQator >= 0 ? `«${ism.trim()}» — bu ism ro'yxatda bor (${takrorQator + 1}-qator)` : '';
+  // Masterda mavjud xodimning ismi yopiq (avans qatorlari ism bo'yicha bog'langan, ularni faqat admin ko'radi)
+  const ismYopiq = !!tanlanganXodim && !ismniOzgartiraOladi;
+
   const formaniSaqlash = (e: React.FormEvent) => {
     e.preventDefault();
     if (!ism.trim()) {
       setXatolik({ ism: 'Xodim ismini kiriting' });
       return;
     }
+    if (takrorXabari) return;
     if (!lavozimi) {
       setXatolik({ lavozimi: 'Lavozimni tanlang' });
       return;
@@ -50,14 +64,17 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
       <form onSubmit={formaniSaqlash} className="space-y-4">
         <Maydon
           yorliq="Ism-familiya"
-          autoFocus
+          autoFocus={!ismYopiq}
+          readOnly={ismYopiq}
           value={ism}
           onChange={(e) => {
             setIsm(e.target.value);
             if (xatolik.ism) setXatolik({});
           }}
           placeholder="Ismni kiriting"
-          xato={xatolik.ism}
+          xato={xatolik.ism || takrorXabari || undefined}
+          izoh={ismYopiq ? "Ismni faqat admin o'zgartiradi" : undefined}
+          className={ismYopiq ? 'bg-sirt-2 text-matn-3 cursor-default' : undefined}
         />
 
         <Tanlash

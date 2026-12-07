@@ -4,6 +4,7 @@ import { PIN_KALITI } from '@/lib/pinlar';
 import { sorovRoli, type Rol } from '@/lib/sessiya';
 import { kalitOyi, oyYopilganmi } from '@/lib/oyQulfi';
 import { toshkentSana } from '@/lib/sana';
+import { ishchilarRoyxatiXatosi, jsonOchish } from '@/lib/hisob';
 
 // Bu kalitlarni faqat admin o'zgartira oladi (Sozlamalar sahifasi)
 const FAQAT_ADMIN_KALITLAR = [
@@ -105,6 +106,16 @@ export async function POST(req: NextRequest) {
     }
     if (!yozishgaRuxsat(rol, kalit)) {
       return NextResponse.json({ xato: 'Bu ma\'lumotni o\'zgartirishga ruxsatingiz yo\'q' }, { status: 403 });
+    }
+
+    // Ishchilar ro'yxati: yangi takror ism va admin bo'lmagan odamning ism o'zgartirishi saqlanmaydi
+    // (avans qatorlari xodimga ism orqali bog'langan). Ro'yxat bazada hali yo'q bo'lsa (yangi oyga ko'chirish) — tekshirilmaydi.
+    if (/^zavod_ishchilar_\d{4}-\d{2}$/.test(kalit)) {
+      const bazada = await prisma.tizimXotira.findUnique({ where: { kalit } });
+      if (bazada) {
+        const xato = ishchilarRoyxatiXatosi(jsonOchish<unknown>(bazada.qiymat, []), jsonOchish<unknown>(qiymat, []), rol === 'admin');
+        if (xato) return NextResponse.json({ xato }, { status: 400 });
+      }
     }
 
     // Versiyasiz (eski qurilma) — avvalgidek ustidan yoziladi

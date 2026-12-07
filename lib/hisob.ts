@@ -186,11 +186,47 @@ export function brakHisobi(ishchiId: Ishchi['id'], oy: string, brakJadvali: Brak
 const SOZ_BELGILARI = "\\p{L}\\p{N}'ʻʼ‘’`";
 const regexXavfsiz = (matn: string) => matn.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 
+// --- ISMLARNI SOLISHTIRISH ---
+// Katta-kichik harf, ortiqcha bo'sh joy va tutuq belgisining turi farq qilmaydi: "G'ayrat  Aliyev" = "gʻayrat aliyev".
+// Ishchilar oynasi (takror ism), Avans daftari, bot, PDF va server — hammasi shu qoida bilan solishtiradi.
+const TUTUQLAR = "'ʻʼ‘’`´";
+export function ismKaliti(ism: unknown): string {
+  return String(ism ?? '')
+    .replace(/[ʻʼ‘’`´]/g, "'")
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase();
+}
+const birXilIsm = (a: unknown, b: unknown) => ismKaliti(a) === ismKaliti(b);
+
+// Ismni matn ichidan topish qolipi: tutuq belgisining istalgan turi va so'zlar orasidagi istalgan bo'sh joy mos keladi.
+// Ism alohida so'z sifatida qidiriladi ("Ali" "Alisher" ichida topilmaydi).
+function ismQolipi(ism: string): string {
+  return ism
+    .trim()
+    .split(/\s+/)
+    .map((soz) => Array.from(soz).map((h) => (TUTUQLAR.includes(h) ? `[${TUTUQLAR}]` : regexXavfsiz(h))).join(''))
+    .join('\\s+');
+}
+const ismRegexi = (ism: string, bayroq: string) => new RegExp(`(?<![${SOZ_BELGILARI}])${ismQolipi(ism)}(?![${SOZ_BELGILARI}])`, bayroq);
+
+// Ro'yxatdagi takror ismlar: [{ ism: "Ali", soni: 2 }] (ism ro'yxatdagi birinchi yozilishi bilan)
+export function takrorIsmlar(ishchilar: unknown): { ism: string; soni: number }[] {
+  const sanoq = new Map<string, { ism: string; soni: number }>();
+  faolIshchilar(ishchilar).forEach((x) => {
+    const k = ismKaliti(x.ism);
+    const bor = sanoq.get(k);
+    if (bor) bor.soni += 1;
+    else sanoq.set(k, { ism: String(x.ism).trim(), soni: 1 });
+  });
+  return Array.from(sanoq.values()).filter((t) => t.soni > 1);
+}
+
 // Ism qatorda ALOHIDA so'z sifatida bormi ("Ali" "Alisher" ichida topilmaydi)
 export function ismQatordaBormi(qator: string, ism: string): boolean {
   const toza = ism.trim();
   if (!toza) return false;
-  return new RegExp(`(?<![${SOZ_BELGILARI}])${regexXavfsiz(toza)}(?![${SOZ_BELGILARI}])`, 'iu').test(qator);
+  return ismRegexi(toza, 'iu').test(qator);
 }
 
 // QOIDA: bitta qatorda faqat BIRINCHI summa avans hisoblanadi (sana qavsi [07.12] hisobga olinmaydi).
@@ -234,28 +270,49 @@ function qatordagiSummalar(qator: string): number {
 export function qatorEgalari(qator: string, ismlar: string[]): string[] {
   const sanasiz = qator.replace(/\[\d{1,2}\.\d{1,2}\]/g, '');
   const oraliqlar: { ism: string; bosh: number; oxir: number }[] = [];
-  Array.from(new Set(ismlar.map((i) => String(i ?? '').trim()).filter(Boolean))).forEach((ism) => {
-    const re = new RegExp(`(?<![${SOZ_BELGILARI}])${regexXavfsiz(ism)}(?![${SOZ_BELGILARI}])`, 'giu');
-    for (const m of sanasiz.matchAll(re)) oraliqlar.push({ ism, bosh: m.index ?? 0, oxir: (m.index ?? 0) + m[0].length });
+  // Har bir ism bir marta qidiriladi (takror ismlar bitta deb)
+  const yagona = new Map<string, string>();
+  ismlar.forEach((i) => {
+    const t = String(i ?? '').trim();
+    if (t && !yagona.has(ismKaliti(t))) yagona.set(ismKaliti(t), t);
+  });
+  yagona.forEach((ism) => {
+    for (const m of sanasiz.matchAll(ismRegexi(ism, 'giu'))) oraliqlar.push({ ism, bosh: m.index ?? 0, oxir: (m.index ?? 0) + m[0].length });
   });
   const qolgan = oraliqlar.filter(
     (a) => !oraliqlar.some((b) => b !== a && b.oxir - b.bosh > a.oxir - a.bosh && b.bosh <= a.bosh && b.oxir >= a.oxir)
   );
   const natija: string[] = [];
   qolgan.forEach((o) => {
-    if (!natija.some((n) => n.toLowerCase() === o.ism.toLowerCase())) natija.push(o.ism);
+    if (!natija.some((n) => birXilIsm(n, o.ism))) natija.push(o.ism);
   });
   return natija;
 }
 
-const birXilIsm = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+// --- AVANS QATORI KIMGA HISOBLANADI — YAGONA QOIDA (Avans daftari, bot, PDF shundan foydalanadi) ---
+// ismlar — shu oy ro'yxatidagi BARCHA ismlar, takrorlari bilan. Qator HECH KIMGA hisoblanmaydi, agar:
+//  - egasiz: qatordagi ism shu oy ro'yxatida yo'q;
+//  - bir_nechta: qatorda 2 xil xodim yozilgan;
+//  - takror_ism: ism ro'yxatda 2+ xodimda — qaysi biriniki noma'lum, shuning uchun ikki marta ushlanmaydi.
+export type AvansQatorSababi = 'egasiz' | 'bir_nechta' | 'takror_ism';
+export type AvansQatorHolati = { summa: number; ega: string | null; sabab: AvansQatorSababi | null; soni?: number };
 
-// Qator shu ishchiga tegishlimi. ismlar (barcha ishchilar) berilsa — aniq qoida (yuqoridagi);
+export function avansQatoriHolati(qator: string, ismlar: string[]): AvansQatorHolati {
+  const summa = qatordagiSummalar(qator);
+  const egalar = qatorEgalari(qator, ismlar);
+  if (egalar.length === 0) return { summa, ega: null, sabab: 'egasiz' };
+  if (egalar.length > 1) return { summa, ega: null, sabab: 'bir_nechta' };
+  const soni = ismlar.filter((i) => birXilIsm(i, egalar[0])).length;
+  if (soni > 1) return { summa, ega: null, sabab: 'takror_ism', soni };
+  return { summa, ega: egalar[0], sabab: null };
+}
+
+// Qator shu ishchiga tegishlimi. ismlar (barcha ishchilar) berilsa — yagona qoida (yuqoridagi);
 // berilmasa — eski qoida (ism qatorda bormi).
 function qatorShuIshchigami(qator: string, ism: string, ismlar?: string[]): boolean {
   if (ismlar && ismlar.length > 0) {
-    const e = qatorEgalari(qator, ismlar.some((i) => birXilIsm(i, ism)) ? ismlar : [...ismlar, ism]);
-    return e.length === 1 && birXilIsm(e[0], ism);
+    const h = avansQatoriHolati(qator, ismlar.some((i) => birXilIsm(i, ism)) ? ismlar : [...ismlar, ism]);
+    return h.ega !== null && birXilIsm(h.ega, ism);
   }
   return ismQatordaBormi(qator.replace(/\[\d{1,2}\.\d{1,2}\]/g, ''), ism);
 }
@@ -269,19 +326,22 @@ export function avansYigindisi(eslatmalar: string, ism?: string, ismlar?: string
     .reduce((jami, qator) => jami + qatordagiSummalar(qator), 0);
 }
 
-// Oy jami: faqat aniq bitta ishchiga tegishli qatorlar (noaniq qatorlar hech kimga hisoblanmaydi)
+// Oy jami: faqat aniq bitta xodimga hisoblangan qatorlar (yagona qoida — PDF'dagi jami avans bilan bir xil)
 export function avansJami(eslatmalar: string, ismlar: string[]): number {
   if (!eslatmalar?.trim()) return 0;
-  return eslatmalar
-    .split('\n')
-    .filter((q) => qatorEgalari(q, ismlar).length === 1)
-    .reduce((j, q) => j + qatordagiSummalar(q), 0);
+  return eslatmalar.split('\n').reduce((j, q) => {
+    const h = avansQatoriHolati(q, ismlar);
+    return h.ega !== null ? j + h.summa : j;
+  }, 0);
 }
 
-// Summasi bor, lekin bir nechta xil ishchi yozilgan qatorlar soni (ogohlantirish uchun)
-export function noaniqQatorlarSoni(eslatmalar: string, ismlar: string[]): number {
+// Summasi bor, lekin hech kimga hisoblanmagan qatorlar soni (Avans daftaridagi ogohlantirish uchun)
+export function hisoblanmaganQatorlarSoni(eslatmalar: string, ismlar: string[]): number {
   if (!eslatmalar?.trim()) return 0;
-  return eslatmalar.split('\n').filter((q) => qatordagiSummalar(q) > 0 && qatorEgalari(q, ismlar).length > 1).length;
+  return eslatmalar.split('\n').filter((q) => {
+    const h = avansQatoriHolati(q, ismlar);
+    return h.summa > 0 && h.ega === null;
+  }).length;
 }
 
 // --- AVANS DAFTARI: qatorlarni ajratish (Avans daftari sahifasi va Telegram bot uchun) ---
@@ -292,7 +352,7 @@ export type AvansQatori = { sana: string; summa: number; izoh: string };
 export function izohAjratish(qator: string, ism?: string): string {
   let m = qator.replace(/\[\d{1,2}\.\d{1,2}\]/g, ' ');
   if (ism?.trim()) {
-    m = m.replace(new RegExp(`(?<![${SOZ_BELGILARI}])${regexXavfsiz(ism.trim())}(?![${SOZ_BELGILARI}])`, 'giu'), ' ');
+    m = m.replace(ismRegexi(ism.trim(), 'giu'), ' ');
   }
   // Faqat hisoblangan (birinchi) summa olib tashlanadi — izohdagi raqamlar o'z joyida qoladi
   const summa = summaTokenlari(m)[0];
@@ -316,6 +376,55 @@ export function avansQatorlari(eslatmalar: string, ism: string, ismlar?: string[
       izoh: izohAjratish(q, ism)
     }))
     .filter((q) => q.summa > 0);
+}
+
+// --- ISM O'ZGARGANDA: avans qatorlari ham yangi ismga o'tadi ---
+// Egasi aniq shu xodim bo'lgan qatorlarda eski ism yangisiga almashtiriladi (summa, sana, izoh o'zgarmaydi).
+// ismlar — o'zgarishdan OLDINGI ro'yxat ismlari (takrorlari bilan). Eski ism 2+ xodimda bo'lsa, qatorlarga
+// tegilmaydi (ular qaysi xodimniki noma'lum) — ularning soni "takror"da qaytadi, admin ogohlantiriladi.
+export function avansdaIsmniAlmashtirish(
+  eslatmalar: string,
+  eskiIsm: string,
+  yangiIsm: string,
+  ismlar: string[]
+): { matn: string; soni: number; takror: number } {
+  const re = ismRegexi(eskiIsm, 'giu');
+  const yangi = yangiIsm.trim();
+  let soni = 0;
+  let takror = 0;
+  const matn = String(eslatmalar ?? '')
+    .split('\n')
+    .map((q) => {
+      const h = avansQatoriHolati(q, ismlar);
+      if (h.sabab === 'takror_ism' && h.summa > 0 && qatorEgalari(q, ismlar).some((e) => birXilIsm(e, eskiIsm))) {
+        takror++;
+        return q;
+      }
+      if (h.ega === null || !birXilIsm(h.ega, eskiIsm)) return q;
+      const almashgan = q.replace(re, () => yangi);
+      if (almashgan !== q) soni++;
+      return almashgan;
+    })
+    .join('\n');
+  return { matn, soni, takror };
+}
+
+// --- SERVER: Ishchilar ro'yxatini saqlashdan oldin (app/api/xotira) ---
+// Xato matnini yoki null qaytaradi:
+//  - admin bo'lmagan odam mavjud xodimning ismini o'zgartirgan bo'lsa;
+//  - ro'yxatga YANGI takror ism qo'shilgan bo'lsa (avvaldan bor takror boshqa o'zgarishlarga xalaqit bermaydi).
+export function ishchilarRoyxatiXatosi(eski: unknown, yangi: unknown, adminmi: boolean): string | null {
+  const eskiR = faolIshchilar(eski);
+  const yangiR = faolIshchilar(yangi);
+  if (!adminmi) {
+    const eskiIsmlar = new Map(eskiR.map((x) => [String(x.id), ismKaliti(x.ism)]));
+    if (yangiR.some((x) => eskiIsmlar.has(String(x.id)) && eskiIsmlar.get(String(x.id)) !== ismKaliti(x.ism))) {
+      return "Ismni faqat admin o'zgartiradi";
+    }
+  }
+  const avvalgi = new Set(takrorIsmlar(eskiR).map((t) => ismKaliti(t.ism)));
+  const yangiTakror = takrorIsmlar(yangiR).find((t) => !avvalgi.has(ismKaliti(t.ism)));
+  return yangiTakror ? `«${yangiTakror.ism}» — bu ism ro'yxatda bor` : null;
 }
 
 // --- OYLIK: hammasi bir joyda ---
