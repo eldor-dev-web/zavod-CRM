@@ -46,6 +46,12 @@ async function boshliqniYozish(b: Boshliq) {
 
 export const boshliqUlanganmi = (b: Boshliq) => b.telefon.length === 9 && b.chatId !== undefined;
 
+// Bu chat raqami Sozlamalardagi admin raqami bilan tasdiqlangan admin chatimi (bot admin tugmalari uchun)
+export async function adminChatimi(chatId: number | string): Promise<boolean> {
+  const b = await boshliqniOqish();
+  return boshliqUlanganmi(b) && String(b.chatId) === String(chatId);
+}
+
 // Sozlamalar: admin telefonini saqlash. Raqam o'zgarsa eski ulanish bekor bo'ladi (yangi odam qaytadan ulanadi).
 export async function boshliqTelefoniniSaqlash(telefon: string): Promise<Boshliq> {
   const eski = await boshliqniOqish();
@@ -176,6 +182,7 @@ export type QaydnomaChizmasi = {
   jami: QaydnomaJamlari;
   oldingi: { oy: string; jami: QaydnomaJamlari } | null; // null — solishtirish chiqmaydi
   vaqt: string; // toshkentVaqtMatni(): "2026-12-06 08:00"
+  oraliq?: boolean; // oy hali yopilmagan (admin botdan so'rab olgan PDF): raqamlar o'zgarishi mumkin
 };
 
 // Jadval ustunlari (yotiq A4: 842 x 595, chap/o'ng chegara 36)
@@ -241,6 +248,8 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   s.matn(CHAP, 44, sarlavhaMatni, { olcham: 17, qalin: true });
   const v = o.vaqt;
   s.matn(ONG, 40, `Tuzildi: ${v.slice(8, 10)}.${v.slice(5, 7)}.${v.slice(0, 4)} ${v.slice(11, 16)}`, { olcham: 9, rang: OCH_KULRANG, ong: true });
+  // Oy hali yopilmagan — bu PDF bo'yicha oylik to'lanmasin
+  if (o.oraliq) s.matn(ONG, 54, "Oraliq hisob - oy hali yopilmagan, raqamlar o'zgarishi mumkin", { olcham: 9, qalin: true, rang: QIZIL, ong: true });
 
   // 2. UMUMIY RAQAMLAR (4 ta)
   const kartalar: { nom: string; qiymat: string; yashil?: boolean }[] = [
@@ -355,7 +364,7 @@ export type QaydnomaNatijasi =
   | { holat: 'erta' | 'boshlanmagan' | 'oldin_yuborilgan' | 'band' | 'ulanmagan' | 'sozlanmagan' | 'bosh'; oy: string }
   | { holat: 'xato'; oy: string; sabab: string };
 
-async function qaydnomaTayyorlash(oy: string): Promise<Uint8Array | null> {
+async function qaydnomaTayyorlash(oy: string, oraliq = false): Promise<Uint8Array | null> {
   const joriy = await qaydnomaMalumoti(oy);
   if (joriy.qatorlar.length === 0) return null;
   // Solishtirish: o'tgan oy ham haqiqiy ma'lumot bo'lsa (birinchi oyda chiqmaydi)
@@ -365,7 +374,16 @@ async function qaydnomaTayyorlash(oy: string): Promise<Uint8Array | null> {
     const m = await qaydnomaMalumoti(oo);
     if (m.qatorlar.length > 0) oldingi = { oy: oo, jami: m.jami };
   }
-  return qaydnomaChizish({ oy, ...joriy, oldingi, vaqt: toshkentVaqtMatni() });
+  return qaydnomaChizish({ oy, ...joriy, oldingi, vaqt: toshkentVaqtMatni(), oraliq });
+}
+
+// Admin botdan so'raganda (istalgan kun, cheklovsiz): 6-sanadagi avtomatik PDF bilan aynan bir xil.
+// Oy hali yopilmagan bo'lsa — "Oraliq hisob" belgisi bilan. Hisob yo'q bo'lsa — null.
+// Ma'lumot to'liq o'qilmasa — xato (lib/oylikServer.ts): taxminiy raqam bilan PDF chiqmaydi.
+export async function soralganQaydnoma(oy: string, bugun: string): Promise<{ pdf: Uint8Array; oraliq: boolean } | null> {
+  const oraliq = !oyYopilganmi(oy, bugun);
+  const pdf = await qaydnomaTayyorlash(oy, oraliq);
+  return pdf ? { pdf, oraliq } : null;
 }
 
 async function yuborish(oy: string): Promise<QaydnomaNatijasi> {

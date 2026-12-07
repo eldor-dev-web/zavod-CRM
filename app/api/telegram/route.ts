@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
 import { aniqSon, avansQatorlari, ishchiOyligi, pulFormat, type Ishchi } from '@/lib/hisob';
 import { oyIshchilari, oylikManbalari, xotiradanOlish } from '@/lib/oylikServer';
-import { boshliqniUlash } from '@/lib/oylikQaydnoma';
+import { adminChatimi, boshliqniUlash, oyToliqNomi, soralganQaydnoma } from '@/lib/oylikQaydnoma';
+import { telegramgaYuborish } from '@/lib/hisobot';
 import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
 
 // Raqam so'raydigan doimiy tugma (har safar bosib oylikni ko'rish mumkin)
@@ -84,6 +85,37 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
   qatorlar.push('', `💵 <b>Qo'lga tegadi: ${pulFormat(o.sof)} UZS</b>`);
 
   return qatorlar.join('\n');
+}
+
+// ADMIN: bot kim kirganini raqami orqali taniydi. Raqam Sozlamalardagi admin raqamiga mos bo'lsa — shu chat admin chati
+// (lib/oylikQaydnoma.ts boshliqniUlash) va unda oylik PDF tugmalari doim turadi (istalgan kun, cheklovsiz).
+const OTGAN_OY_PDF = "📄 O'tgan oy PDF";
+const JORIY_OY_PDF = '📄 Joriy oy PDF';
+const ADMIN_TUGMALARI = {
+  keyboard: [[{ text: OTGAN_OY_PDF }, { text: JORIY_OY_PDF }]],
+  resize_keyboard: true,
+  is_persistent: true
+};
+
+// Admin so'ragan oylik PDF (6-sanadagi avtomatik PDF bilan bir xil; oy yopilmagan bo'lsa "oraliq")
+async function adminPdfYuborish(token: string, chatId: number | string, oy: string, bugun: string) {
+  try {
+    const n = await soralganQaydnoma(oy, bugun);
+    if (!n) {
+      await telegramXabarYuborish(token, chatId, `${oyToliqNomi(oy)}: bu oyda hisob yo'q.`, ADMIN_TUGMALARI);
+      return;
+    }
+    await telegramgaYuborish(
+      token,
+      String(chatId),
+      n.pdf,
+      `Oylik_${oy}${n.oraliq ? '_oraliq' : ''}.pdf`,
+      `${oyToliqNomi(oy)} oyligi${n.oraliq ? ' — oraliq hisob (oy hali yopilmagan)' : ''}`
+    );
+  } catch (err) {
+    console.error('Bot: admin PDF tayyorlab bo\'lmadi:', err);
+    await telegramXabarYuborish(token, chatId, 'Hozir PDF\'ni tayyorlab bo\'lmadi. Birozdan keyin qayta urinib ko\'ring.', ADMIN_TUGMALARI);
+  }
 }
 
 // Baza javob bermadi — oylik taxminiy raqam bilan ko'rsatilmaydi; bu urinish 3 tadan biri hisoblanmaydi
@@ -187,7 +219,12 @@ export async function POST(req: Request) {
       // Admin: raqami Sozlamalardagiga mos bo'lsa — oylik qaydnoma shu chatga keladigan bo'ladi
       const boshliqTel = raqamniTozalash(contact.phone_number);
       if (boshliqTel.length === 9 && (await boshliqniUlash(boshliqTel, chatId))) {
-        await telegramXabarYuborish(token, chatId, '✅ Ulandingiz. Har oy 6-sanada oylik qaydnoma shu yerga keladi.', { remove_keyboard: true });
+        await telegramXabarYuborish(
+          token,
+          chatId,
+          "✅ Siz admin sifatida tanildingiz. Har oy 6-sanada oylik PDF shu yerga o'zi keladi. Istalgan payt pastdagi tugmalar bilan ham olishingiz mumkin.",
+          ADMIN_TUGMALARI
+        );
         return NextResponse.json({ ok: true });
       }
 
@@ -244,16 +281,26 @@ export async function POST(req: Request) {
       return NextResponse.json({ ok: true });
     }
 
-    // 2-HOLAT: admin ulanish havolasi (/start admin; eski havola /start boshliq ham) — raqam so'raymiz
     const matn = String(message.text ?? '').trim();
+
+    // ADMIN CHATI (raqami orqali tanilgan): oylik PDF tugmalari — istalgan kun, cheklovsiz
+    if (await adminChatimi(chatId)) {
+      if (matn === OTGAN_OY_PDF) await adminPdfYuborish(token, chatId, hisobotOyi, bugun);
+      else if (matn === JORIY_OY_PDF) await adminPdfYuborish(token, chatId, joriyOy, bugun);
+      else await telegramXabarYuborish(token, chatId, 'Oylik PDF: qaysi oy kerak?', ADMIN_TUGMALARI);
+      return NextResponse.json({ ok: true });
+    }
+
+    // 2-HOLAT: admin ulanish havolasi (/start admin; eski havola /start boshliq ham) — raqam so'raymiz
     if (['/start admin', '/admin', '/start boshliq', '/boshliq'].includes(matn)) {
       await telegramXabarYuborish(token, chatId, 'Oylik qaydnoma uchun telefon raqamingizni yuboring:', BOSHLIQ_TUGMASI);
       return NextResponse.json({ ok: true });
     }
 
-    // 3-HOLAT: /start yoki boshqa har qanday xabar
+    // 3-HOLAT: /start yoki boshqa har qanday xabar.
+    // Yopiq kunlarda ham raqam tugmasi qoladi: admin istalgan kuni raqamini yuborib tanilishi uchun
     if (!ochiq) {
-      await telegramXabarYuborish(token, chatId, yopiqMatn, { remove_keyboard: true });
+      await telegramXabarYuborish(token, chatId, yopiqMatn, RAQAM_TUGMASI);
       return NextResponse.json({ ok: true });
     }
     await telegramXabarYuborish(
