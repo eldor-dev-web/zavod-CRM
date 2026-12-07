@@ -193,6 +193,9 @@ export function ismQatordaBormi(qator: string, ism: string): boolean {
   return new RegExp(`(?<![${SOZ_BELGILARI}])${regexXavfsiz(toza)}(?![${SOZ_BELGILARI}])`, 'iu').test(qator);
 }
 
+// QOIDA: bitta qatorda faqat BIRINCHI summa avans hisoblanadi (sana qavsi [07.12] hisobga olinmaydi).
+// Undan keyingi hamma narsa izoh: izohdagi raqamlar (yil, kg, telefon) avansga qo'shilmaydi.
+//   "[07.12] Ali Valiyev — 200,000 — 2026 yil uchun" -> 200 000 (izoh: "2026 yil uchun")
 // Summalarni "odamcha" yozilgan bo'lsa ham tushunish:
 //   300000, 300 000, 300,000, 1.500.000, 300 ming, 300k, 1,5 mln, 2 million
 // Qo'shimcha so'z (ming/mln) faqat 1000 dan kichik songa ko'paytiriladi: "300000 ming" = 300 000 (xato yozilgan deb qaraladi).
@@ -220,8 +223,9 @@ export function summaTokenlari(qator: string): SummaTokeni[] {
   return natija;
 }
 
+// Qatorning avans summasi: faqat birinchi summa (qolgan raqamlar — izoh)
 function qatordagiSummalar(qator: string): number {
-  return summaTokenlari(qator).reduce((j, t) => j + t.qiymat, 0);
+  return summaTokenlari(qator)[0]?.qiymat ?? 0;
 }
 
 // ism berilsa faqat o'sha xodimning qatorlari, berilmasa butun bloknot yig'indisi
@@ -284,16 +288,15 @@ export function noaniqQatorlarSoni(eslatmalar: string, ismlar: string[]): number
 export type AvansQatori = { sana: string; summa: number; izoh: string };
 
 // "[05.11] Ali — 300,000 — kasallik uchun" -> "kasallik uchun"
+// "[05.11] Ali — 300,000 — 2026 yil uchun" -> "2026 yil uchun"
 export function izohAjratish(qator: string, ism?: string): string {
   let m = qator.replace(/\[\d{1,2}\.\d{1,2}\]/g, ' ');
   if (ism?.trim()) {
     m = m.replace(new RegExp(`(?<![${SOZ_BELGILARI}])${regexXavfsiz(ism.trim())}(?![${SOZ_BELGILARI}])`, 'giu'), ' ');
   }
-  summaTokenlari(m)
-    .reverse()
-    .forEach((t) => {
-      m = m.slice(0, t.joy) + ' ' + m.slice(t.joy + t.matn.length);
-    });
+  // Faqat hisoblangan (birinchi) summa olib tashlanadi — izohdagi raqamlar o'z joyida qoladi
+  const summa = summaTokenlari(m)[0];
+  if (summa) m = m.slice(0, summa.joy) + ' ' + m.slice(summa.joy + summa.matn.length);
   return m
     .replace(/(\s*[—–-]\s*){2,}/g, ' — ')
     .replace(/^[\s—–\-:;,.]+|[\s—–\-:;,.]+$/g, '')
