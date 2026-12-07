@@ -8,6 +8,7 @@ import {
   faolIshchilar,
   jsonOchish,
   KALIT,
+  matnOchish,
   oySozlamasi,
   son,
   STANDART_BRAK_STAVKALARI,
@@ -89,7 +90,8 @@ export async function oylikManbalari(oy: string): Promise<OylikManbalari> {
     // Braklar smenalardan hisoblanadi (Braklar sahifasi bilan bir xil)
     oyBraklari(oy).then((b) => b.jadval).catch(() => ({})),
     xotiradanOlish(KALIT.brakStavkalari, STANDART_BRAK_STAVKALARI),
-    xotiradanOlish<unknown>(KALIT.eslatmalar(oy), ''),
+    // Avans daftari bazada oddiy matn (JSON emas): jsonOchish uni bo'sh deb qaytarardi va avans hech qachon ushlanmasdi
+    prisma.tizimXotira.findUnique({ where: { kalit: KALIT.eslatmalar(oy) } }).then((q) => matnOchish(q?.qiymat)).catch(() => ''),
     xotiradanOlish<SozlamaTarixi>(KALIT.sozlamaTarixi, {}),
     oyIshchilari(oy)
   ]);
