@@ -87,9 +87,13 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
 
 // --- HISOBOT JADVALI ---
 // Bot faqat har oyning 1–5 kunlari ochiq va O'TGAN oyning hisobotini ko'rsatadi.
-// Bu 5 kun ichida har bir ishchi hisobotni faqat 1 marta ko'ra oladi.
+// Bu 5 kun ichida har bir ishchi hisobotni ko'pi bilan 3 marta ko'ra oladi.
 const OCHIQ_KUNLAR = 5;
-const SOROVLAR_KALITI = 'zavod_bot_sorovlar'; // { "901234567": "2026-12-02" } — oxirgi ko'rgan kuni
+const MAKS_KORISH = 3;
+// { "901234567": { oy: "2026-12", soni: 2, sana: "2026-12-02" } } — shu oyda necha marta ko'rgani
+// (eski ko'rinish: { "901234567": "2026-12-02" } — shu oyda 1 marta ko'rgan deb o'qiladi)
+const SOROVLAR_KALITI = 'zavod_bot_sorovlar';
+type KorishYozuvi = { oy: string; soni: number; sana: string };
 
 
 function keyingiOyBoshi(oy: string) {
@@ -98,26 +102,28 @@ function keyingiOyBoshi(oy: string) {
   return `1-${oyNomi(keyingi)}`;
 }
 
-async function sorovlarniOqish(): Promise<Record<string, string>> {
-  const d = await xotiradanOlish<Record<string, string>>(SOROVLAR_KALITI, {});
-  return d && typeof d === 'object' ? d : {};
+// Ishchi shu oyda hisobotni necha marta ko'rgan
+async function korishSoni(tozaTel: string, joriyOy: string): Promise<number> {
+  const d = await xotiradanOlish<Record<string, unknown>>(SOROVLAR_KALITI, {});
+  const y = d && typeof d === 'object' ? d[tozaTel] : undefined;
+  if (typeof y === 'string') return y.startsWith(joriyOy) ? 1 : 0; // eski ko'rinish
+  if (y && typeof y === 'object' && (y as KorishYozuvi).oy === joriyOy) return Number((y as KorishYozuvi).soni) || 0;
+  return 0;
 }
 
-async function sorovniYozish(tozaTel: string, bugun: string) {
+// Ko'rishni yozish: faqat shu ishchining yozuvi almashtiriladi (bitta so'rov bilan — bir vaqtda bosgan
+// boshqa ishchilarning yozuvi yo'qolmaydi). Har ishchida bitta yozuv, keyingi oyda ustidan yoziladi.
+async function sorovniYozish(tozaTel: string, yozuv: KorishYozuvi) {
   try {
-    const sorovlar = await sorovlarniOqish();
-    // Faqat joriy oyning yozuvlari saqlanadi (eski oylar o'chib ketadi)
-    const joriyOy = bugun.slice(0, 7);
-    const yangi: Record<string, string> = {};
-    Object.entries(sorovlar).forEach(([tel, sana]) => {
-      if (String(sana).startsWith(joriyOy)) yangi[tel] = sana;
-    });
-    yangi[tozaTel] = bugun;
-    await prisma.tizimXotira.upsert({
-      where: { kalit: SOROVLAR_KALITI },
-      update: { qiymat: yangi },
-      create: { kalit: SOROVLAR_KALITI, qiymat: yangi }
-    });
+    const qiymat = JSON.stringify({ [tozaTel]: yozuv });
+    await prisma.$executeRaw`
+      INSERT INTO "TizimXotira" ("kalit", "qiymat", "updatedAt")
+      VALUES (${SOROVLAR_KALITI}, ${qiymat}::jsonb, NOW())
+      ON CONFLICT ("kalit") DO UPDATE SET
+        "qiymat" = (CASE WHEN jsonb_typeof("TizimXotira"."qiymat") = 'object' THEN "TizimXotira"."qiymat" ELSE '{}'::jsonb END)
+                   || ${qiymat}::jsonb,
+        "updatedAt" = NOW()
+    `;
   } catch (err) {
     console.error('Bot so\'rovini yozib bo\'lmadi:', err);
   }
@@ -200,14 +206,13 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
-      // 1–5 kunlar ichida faqat 1 marta
-      const sorovlar = await sorovlarniOqish();
-      const korganSana = String(sorovlar[tozaTel] || '');
-      if (korganSana.startsWith(joriyOy)) {
+      // 1–5 kunlar ichida ko'pi bilan 3 marta
+      const soni = await korishSoni(tozaTel, joriyOy);
+      if (soni >= MAKS_KORISH) {
         await telegramXabarYuborish(
           token,
           chatId,
-          `Siz ${oyNomi(hisobotOyi)} oyi hisobotini ${Number(korganSana.slice(8, 10))}-${oyNomi(joriyOy)} kuni ko'rgansiz.\n` +
+          `Siz ${oyNomi(hisobotOyi)} oyi hisobotini ${MAKS_KORISH} marta ko'rdingiz.\n` +
             `Keyingi hisobot: <b>${keyingiOyBoshi(joriyOy)}</b> kuni ochiladi.`,
           { remove_keyboard: true }
         );
@@ -215,7 +220,7 @@ export async function POST(req: Request) {
       }
 
       await telegramXabarYuborish(token, chatId, await hisobotMatni(ishchi, hisobotOyi), { remove_keyboard: true });
-      await sorovniYozish(tozaTel, bugun);
+      await sorovniYozish(tozaTel, { oy: joriyOy, soni: soni + 1, sana: bugun });
       return NextResponse.json({ ok: true });
     }
 
