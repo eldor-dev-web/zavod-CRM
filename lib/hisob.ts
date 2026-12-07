@@ -167,6 +167,17 @@ export function davomatHisobi(ishchiId: Ishchi['id'], oy: string, davomat: Davom
   return { jamiKun, jamiMoshina };
 }
 
+// --- ISHLAGAN XODIMNI O'CHIRISH ---
+// Shu oyda davomati (kun belgisi yoki qo'shimcha moshina) bor xodim ro'yxatdan o'chirilmaydi: aks holda ishlagan kunlari
+// oylik hisobotidan (jadval, PDF, bot) tushib qoladi. Ketgan xodim 1-sanadan keyin yangi oy ro'yxatidan o'chiriladi.
+// Ma'lumoti yo'q xodim (masalan, xato qo'shilgan) o'chiriladi. Natija: xato matni yoki null (o'chirsa bo'ladi).
+export function ochirishXatosi(ishchi: Ishchi, oy: string, davomat: DavomatJadvali): string | null {
+  const { jamiKun, jamiMoshina } = davomatHisobi(ishchi.id, oy, davomat);
+  if (jamiKun === 0 && jamiMoshina === 0) return null;
+  const nima = jamiKun > 0 ? `bu oyda ${jamiKun} kun ishlagan` : "bu oy davomatida qo'shimcha moshina bor";
+  return `«${String(ishchi.ism ?? '').trim()}» ${nima} — o'chirib bo'lmaydi. Yangi oyga o'tgach, yangi oy ro'yxatidan o'chiring.`;
+}
+
 // --- BRAK: jadvaldagi metrlar (kechirim me'yori rulon kiritilganda allaqachon hisobga olingan) ---
 export function brakHisobi(ishchiId: Ishchi['id'], oy: string, brakJadvali: BrakJadvali, stavkalar: BrakStavkalari) {
   let igna = 0;

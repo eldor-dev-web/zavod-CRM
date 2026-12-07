@@ -4,7 +4,8 @@ import { PIN_KALITI } from '@/lib/pinlar';
 import { sorovRoli, type Rol } from '@/lib/sessiya';
 import { kalitOyi, oyYopilganmi } from '@/lib/oyQulfi';
 import { toshkentSana } from '@/lib/sana';
-import { avansdaIsmniAlmashtirish, faolIshchilar, ishchilarRoyxatiXatosi, ismKaliti, jsonOchish, KALIT, matnOchish, type Ishchi } from '@/lib/hisob';
+import { avansdaIsmniAlmashtirish, faolIshchilar, ishchilarRoyxatiXatosi, ismKaliti, jsonOchish, KALIT, matnOchish, ochirishXatosi, type Ishchi } from '@/lib/hisob';
+import { oyDavomati } from '@/lib/davomatServer';
 
 // Bu kalitlarni faqat admin o'zgartira oladi (Sozlamalar sahifasi)
 const FAQAT_ADMIN_KALITLAR = [
@@ -60,6 +61,19 @@ async function avansdaIsmlarniYangilash(oy: string, eski: Ishchi[], yangi: Ishch
     const r = await prisma.tizimXotira.updateMany({ where: { kalit, updatedAt: qator.updatedAt }, data: { qiymat: matn, updatedAt: new Date() } });
     if (r.count > 0) return;
   }
+}
+
+// Ro'yxatdan olib tashlangan xodimlardan birortasining shu oyda davomati bo'lsa — xato matni (lib/hisob.ts ochirishXatosi)
+async function ishlaganOchirildi(oy: string, eski: Ishchi[], yangi: Ishchi[]): Promise<string | null> {
+  const qolgan = new Set(yangi.map((x) => String(x.id)));
+  const ochirilgan = eski.filter((x) => !qolgan.has(String(x.id)));
+  if (ochirilgan.length === 0) return null;
+  const davomat = await oyDavomati(oy);
+  for (const x of ochirilgan) {
+    const xato = ochirishXatosi(x, oy, davomat);
+    if (xato) return xato;
+  }
+  return null;
 }
 
 // 1. Bazadan barcha xotira ma'lumotlarini o'qish (PIN-kodlarsiz)
@@ -136,14 +150,16 @@ export async function POST(req: NextRequest) {
 
     // Ishchilar ro'yxati (avans qatori xodimga ism orqali bog'langan):
     //  1) yangi takror ism saqlanmaydi;
-    //  2) ism o'zgargan bo'lsa — saqlangandan keyin shu oy Avans daftaridagi qatorlar ham yangi ismga o'tadi.
+    //  2) shu oyda davomati bor xodim ro'yxatdan olib tashlanmaydi (ishlagan kunlari oylik hisobotidan tushib qolmasin);
+    //  3) ism o'zgargan bo'lsa — saqlangandan keyin shu oy Avans daftaridagi qatorlar ham yangi ismga o'tadi.
     // Ro'yxat bazada hali yo'q bo'lsa (yangi oyga ko'chirish) — tekshirilmaydi.
     let eskiRoyxat: Ishchi[] | null = null;
     if (oy && kalit.startsWith('zavod_ishchilar_')) {
       const bazada = await prisma.tizimXotira.findUnique({ where: { kalit } });
       if (bazada) {
         eskiRoyxat = faolIshchilar(jsonOchish<unknown>(bazada.qiymat, []));
-        const xato = ishchilarRoyxatiXatosi(eskiRoyxat, jsonOchish<unknown>(qiymat, []));
+        const yangiRoyxat = faolIshchilar(jsonOchish<unknown>(qiymat, []));
+        const xato = ishchilarRoyxatiXatosi(eskiRoyxat, yangiRoyxat) ?? (await ishlaganOchirildi(oy, eskiRoyxat, yangiRoyxat));
         if (xato) return NextResponse.json({ xato }, { status: 400 });
       }
     }

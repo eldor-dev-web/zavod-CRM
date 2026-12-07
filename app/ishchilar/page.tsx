@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import IshchilarJadvali from '@/components/IshchilarJadvali';
 import XodimModal from '@/components/XodimModal';
-import { aniqSon, ishchiOyligi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
+import { aniqSon, ishchiOyligi, ochirishXatosi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
 import { oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy, toshkentSana } from '@/lib/sana';
@@ -109,6 +109,12 @@ export default function IshchilarSahifasi() {
 
   const xodimniOchirish = async (id: Ishchi['id'], ism: string) => {
     if (yopiq) return;
+    // Shu oyda davomati bor xodim o'chirilmaydi (ishlagan kunlari oylik hisobotidan tushib qolmasin)
+    const xato = ochirishXatosi({ id, ism }, tanlanganOy, davomat);
+    if (xato) {
+      await tasdiqla({ sarlavha: "O'chirib bo'lmaydi", matn: xato, tasdiqMatni: 'Tushunarli', ikonka: 'ogohlantirish', bittaTugma: true });
+      return;
+    }
     const ha = await tasdiqla({
       sarlavha: `${ism}ni o'chirasizmi?`,
       matn: "Xodim faqat shu oy ro'yxatidan o'chiriladi.",

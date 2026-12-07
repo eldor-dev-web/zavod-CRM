@@ -59,7 +59,7 @@ export default function UiQatlami() {
         sarlavha={tasdiq?.sarlavha}
         amallar={
           <>
-            <Tugma onClick={() => javobBer(false)}>{tasdiq?.bekorMatni || 'Bekor'}</Tugma>
+            {!tasdiq?.bittaTugma && <Tugma onClick={() => javobBer(false)}>{tasdiq?.bekorMatni || 'Bekor'}</Tugma>}
             <Tugma tur={tasdiq?.xavfli ? 'xavfli' : 'asosiy'} onClick={() => javobBer(true)} autoFocus>
               {tasdiq?.tasdiqMatni || 'Ha'}
             </Tugma>

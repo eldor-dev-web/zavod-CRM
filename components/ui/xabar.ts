@@ -14,6 +14,7 @@ export type TasdiqSorovi = {
   bekorMatni?: string;
   xavfli?: boolean;
   ikonka?: IkonkaNomi; // matn yonida doira ichida belgi (masalan, 'almashtirish')
+  bittaTugma?: boolean; // faqat xabar: "Bekor" tugmasi chiqmaydi
 };
 
 export function xabarBer(matn: string, tur: XabarTuri = 'yaxshi') {
