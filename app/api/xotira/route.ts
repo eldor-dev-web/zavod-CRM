@@ -4,7 +4,7 @@ import { PIN_KALITI } from '@/lib/pinlar';
 import { sorovRoli, type Rol } from '@/lib/sessiya';
 import { kalitOyi, oyYopilganmi } from '@/lib/oyQulfi';
 import { toshkentSana } from '@/lib/sana';
-import { ishchilarRoyxatiXatosi, jsonOchish } from '@/lib/hisob';
+import { avansdaIsmniAlmashtirish, faolIshchilar, ishchilarRoyxatiXatosi, ismKaliti, jsonOchish, KALIT, matnOchish, type Ishchi } from '@/lib/hisob';
 
 // Bu kalitlarni faqat admin o'zgartira oladi (Sozlamalar sahifasi)
 const FAQAT_ADMIN_KALITLAR = [
@@ -34,6 +34,32 @@ function yozishgaRuxsat(rol: Rol, kalit: string) {
   if (FAQAT_ADMIN_PREFIKSLAR.some((p) => kalit.startsWith(p))) return rol === 'admin';
   if (ADMIN_MASTER_PREFIKSLAR.some((p) => kalit.startsWith(p))) return rol === 'admin' || rol === 'master';
   return true;
+}
+
+// Ism o'zgargan xodimlar: shu oy Avans daftaridagi ularning qatorlari ham yangi ismga o'tadi
+// (avans qatori xodimga ism orqali bog'langan). Shu orada qurilma ham daftarni saqlagan bo'lsa — qayta o'qib yana urinadi.
+async function avansdaIsmlarniYangilash(oy: string, eski: Ishchi[], yangi: Ishchi[]) {
+  const yangiIsmlar = new Map(yangi.map((x) => [String(x.id), String(x.ism ?? '').trim()]));
+  const ozgarganlar = eski
+    .map((x) => ({ eskiIsm: String(x.ism ?? '').trim(), yangiIsm: yangiIsmlar.get(String(x.id)) ?? '' }))
+    .filter((o) => o.yangiIsm && ismKaliti(o.eskiIsm) !== ismKaliti(o.yangiIsm));
+  if (ozgarganlar.length === 0) return;
+
+  const kalit = KALIT.eslatmalar(oy);
+  for (let urinish = 0; urinish < 3; urinish++) {
+    const qator = await prisma.tizimXotira.findUnique({ where: { kalit } });
+    if (!qator) return;
+    const asl = matnOchish(qator.qiymat);
+    let matn = asl;
+    let ismlar = eski.map((x) => String(x.ism ?? '').trim());
+    for (const o of ozgarganlar) {
+      matn = avansdaIsmniAlmashtirish(matn, o.eskiIsm, o.yangiIsm, ismlar);
+      ismlar = ismlar.map((i) => (ismKaliti(i) === ismKaliti(o.eskiIsm) ? o.yangiIsm : i));
+    }
+    if (matn === asl) return;
+    const r = await prisma.tizimXotira.updateMany({ where: { kalit, updatedAt: qator.updatedAt }, data: { qiymat: matn, updatedAt: new Date() } });
+    if (r.count > 0) return;
+  }
 }
 
 // 1. Bazadan barcha xotira ma'lumotlarini o'qish (PIN-kodlarsiz)
@@ -108,15 +134,25 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ xato: 'Bu ma\'lumotni o\'zgartirishga ruxsatingiz yo\'q' }, { status: 403 });
     }
 
-    // Ishchilar ro'yxati: yangi takror ism va admin bo'lmagan odamning ism o'zgartirishi saqlanmaydi
-    // (avans qatorlari xodimga ism orqali bog'langan). Ro'yxat bazada hali yo'q bo'lsa (yangi oyga ko'chirish) — tekshirilmaydi.
-    if (/^zavod_ishchilar_\d{4}-\d{2}$/.test(kalit)) {
+    // Ishchilar ro'yxati (avans qatori xodimga ism orqali bog'langan):
+    //  1) yangi takror ism saqlanmaydi;
+    //  2) ism o'zgargan bo'lsa — saqlangandan keyin shu oy Avans daftaridagi qatorlar ham yangi ismga o'tadi.
+    // Ro'yxat bazada hali yo'q bo'lsa (yangi oyga ko'chirish) — tekshirilmaydi.
+    let eskiRoyxat: Ishchi[] | null = null;
+    if (oy && kalit.startsWith('zavod_ishchilar_')) {
       const bazada = await prisma.tizimXotira.findUnique({ where: { kalit } });
       if (bazada) {
-        const xato = ishchilarRoyxatiXatosi(jsonOchish<unknown>(bazada.qiymat, []), jsonOchish<unknown>(qiymat, []), rol === 'admin');
+        eskiRoyxat = faolIshchilar(jsonOchish<unknown>(bazada.qiymat, []));
+        const xato = ishchilarRoyxatiXatosi(eskiRoyxat, jsonOchish<unknown>(qiymat, []));
         if (xato) return NextResponse.json({ xato }, { status: 400 });
       }
     }
+    const saqlangach = async () => {
+      if (!eskiRoyxat || !oy) return;
+      await avansdaIsmlarniYangilash(oy, eskiRoyxat, faolIshchilar(jsonOchish<unknown>(qiymat, []))).catch((e) =>
+        console.error('Avans qatorlarini yangi ismga o\'tkazib bo\'lmadi:', e)
+      );
+    };
 
     // Versiyasiz (eski qurilma) — avvalgidek ustidan yoziladi
     if (asos === undefined) {
@@ -125,6 +161,7 @@ export async function POST(req: NextRequest) {
         update: { qiymat },
         create: { kalit, qiymat }
       });
+      await saqlangach();
       return NextResponse.json(saqlandi, { status: 200 });
     }
 
@@ -156,6 +193,7 @@ export async function POST(req: NextRequest) {
       const saqlandi = await prisma.tizimXotira.create({ data: { kalit, qiymat } });
       return NextResponse.json(saqlandi, { status: 200 });
     }
+    await saqlangach();
     const saqlandi = await prisma.tizimXotira.findUnique({ where: { kalit } });
     return NextResponse.json(saqlandi, { status: 200 });
   } catch (error) {

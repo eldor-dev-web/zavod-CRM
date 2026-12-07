@@ -1,6 +1,6 @@
 'use client';
 import React, { useEffect, useMemo, useRef, useState } from 'react';
-import { avansJami, avansQatoriHolati, ismKaliti, pulFormat, type AvansQatorHolati, type Ishchi } from '@/lib/hisob';
+import { avansJami, noaniqQatorlarSoni, pulFormat, type Ishchi } from '@/lib/hisob';
 import { toshkentSana } from '@/lib/sana';
 import { Oyna, Tugma, Ogohlantirish, Korsatkich, Ikonka, tasdiqla, xabarBer, cn } from '@/components/ui';
 import ZiddiyatOgohlantirish from '@/components/ZiddiyatOgohlantirish';
@@ -12,14 +12,6 @@ import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 // Notes faqat o'qish uchun: qo'lda yozilmaydi, shuning uchun qator formati doim bir xil va hisob adashmaydi.
 // Xato qatorni o'chirish: qator ustiga bir marta bosiladi -> yonida × chiqadi -> tasdiqlanadi.
 // To'g'ri summa keyin "+ Xodim" orqali qaytadan qo'shiladi.
-// Hech kimga hisoblanmagan qator ostidagi yozuv
-const sababMatni = (h: AvansQatorHolati) =>
-  h.sabab === 'takror_ism'
-    ? `Bu ismda ${h.soni ?? 2} ta xodim bor — hech kimga hisoblanmadi`
-    : h.sabab === 'bir_nechta'
-      ? 'Qatorda bir nechta xodim — hech kimga hisoblanmadi'
-      : 'Egasi topilmadi — hech kimga hisoblanmadi';
-
 export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = false }: { tanlanganOy: string; ishchilar?: Ishchi[]; yopiq?: boolean }) {
   const [matn, setMatn] = useState('');
   const [bugunSana, setBugunSana] = useState('');
@@ -109,16 +101,10 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
     ? `${bugunSana.slice(8, 10)}.${bugunSana.slice(5, 7)}`
     : `01.${tanlanganOy.slice(5, 7)}`;
 
-  // Shu oy ro'yxatidagi barcha ismlar, takrorlari bilan — hisob uchun (bot va PDF bilan bir xil qoida)
-  const barchaIsmlar = useMemo(() => ishchilar.map((i) => String(i.ism ?? '').trim()).filter(Boolean), [ishchilar]);
-  // Tanlash ro'yxati uchun: har bir ism bir marta
-  const ismlar = useMemo(() => {
-    const yagona = new Map<string, string>();
-    barchaIsmlar.forEach((i) => {
-      if (!yagona.has(ismKaliti(i))) yagona.set(ismKaliti(i), i);
-    });
-    return Array.from(yagona.values()).sort((a, b) => a.localeCompare(b));
-  }, [barchaIsmlar]);
+  const ismlar = useMemo(
+    () => Array.from(new Set(ishchilar.map((i) => String(i.ism ?? '').trim()).filter(Boolean))).sort((a, b) => a.localeCompare(b)),
+    [ishchilar]
+  );
 
   // Har bir harf terilganda mos ishchilar (avval ism bilan boshlanadiganlar)
   const mosIsmlar = useMemo(() => {
@@ -164,11 +150,8 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
 
   const saqlash = (e: React.FormEvent) => {
     e.preventDefault();
-    const tanlanganIsm = ismlar.find((i) => ismKaliti(i) === ismKaliti(ism));
+    const tanlanganIsm = ismlar.find((i) => i.toLowerCase() === ism.trim().toLowerCase());
     if (!tanlanganIsm) return setXato('Ishchini ro‘yxatdan tanlang');
-    // Bu ism 2 ta xodimda bo'lsa — avans qaysi biriga ekanini aniqlab bo'lmaydi
-    const birXilSoni = barchaIsmlar.filter((i) => ismKaliti(i) === ismKaliti(tanlanganIsm)).length;
-    if (birXilSoni > 1) return setXato(`«${tanlanganIsm}» ismli ${birXilSoni} ta xodim bor — Ishchilar sahifasida farqlang`);
     const s = Number(summa.replace(/\D/g, ''));
     if (!s || s < 1000) return setXato('Summani yozing (masalan 200 000)');
 
@@ -177,10 +160,8 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
     setOynaOchiq(false);
   };
 
-  const oyJami = avansJami(matn, barchaIsmlar);
-  // Har qatorning holati: kimga hisoblandi yoki nega hech kimga hisoblanmadi (yagona qoida — lib/hisob.ts)
-  const holatlar = useMemo(() => new Map(qatorlar.map(({ q, i }) => [i, avansQatoriHolati(q, barchaIsmlar)])), [qatorlar, barchaIsmlar]);
-  const hisoblanmagan = Array.from(holatlar.values()).filter((h) => h.summa > 0 && h.ega === null).length;
+  const oyJami = avansJami(matn, ismlar);
+  const noaniqSoni = noaniqQatorlarSoni(matn, ismlar);
   const maydon =
     'w-full h-11 md:h-10 px-3 rounded-boshqaruv bg-sirt border border-chiziq-2 text-base md:text-sm text-matn placeholder:text-matn-3 outline-none transition-colors focus:border-asosiy focus:ring-2 focus:ring-asosiy/20';
   const yorliq = 'block mb-1.5 text-sm font-semibold text-matn-2';
@@ -191,8 +172,10 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
 
       <Korsatkich ixcham nomi="Oy jami avans" qiymat={pulFormat(oyJami)} birlik="so'm" />
 
-      {hisoblanmagan > 0 && (
-        <Ogohlantirish tur="xato">{hisoblanmagan} ta qator hech kimga hisoblanmadi — qizil qatorlarni tekshiring.</Ogohlantirish>
+      {noaniqSoni > 0 && (
+        <Ogohlantirish tur="xato">
+          {noaniqSoni} ta qatorda bir nechta ishchi yozilgan — bu summalar hech kimga hisoblanmadi. Qatorda bitta ishchi qoldiring.
+        </Ogohlantirish>
       )}
 
       <div className="bg-sirt border border-chiziq rounded-karta overflow-hidden">
@@ -214,8 +197,6 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
             ) : (
               qatorlar.map(({ q, i }) => {
                 const belgilangan = belgi?.i === i;
-                const h = holatlar.get(i);
-                const qizil = !!h && h.summa > 0 && h.ega === null;
                 return (
                   <div
                     key={i}
@@ -236,10 +217,7 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
                       belgilangan && 'bg-asosiy-och hover:bg-asosiy-och'
                     )}
                   >
-                    <span className="min-w-0 flex-1">
-                      <span className={cn('whitespace-pre-wrap break-words', qizil && 'font-semibold text-xato')}>{q}</span>
-                      {qizil && h && <span className="block text-xs leading-5 text-xato">{sababMatni(h)}</span>}
-                    </span>
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{q}</span>
                     {belgilangan && (
                       <button
                         type="button"

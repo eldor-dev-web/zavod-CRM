@@ -12,12 +12,10 @@ interface XodimModalProps {
   ochirish?: (id: number | string, ism: string) => void;
   // Shu oy ro'yxati: takror ismni tekshirish uchun
   ishchilar?: Ishchi[];
-  // Mavjud xodimning ismini o'zgartirish (faqat admin)
-  ismniOzgartiraOladi?: boolean;
 }
 
 // Xodim qo'shish / tahrirlash oynasi (telefonda pastdan chiqadi)
-export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBazasi, saqlash, ochirish, ishchilar = [], ismniOzgartiraOladi = true }: XodimModalProps) {
+export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBazasi, saqlash, ochirish, ishchilar = [] }: XodimModalProps) {
   const [ism, setIsm] = useState('');
   const [lavozimi, setLavozimi] = useState('');
   const [telefon, setTelefon] = useState('');
@@ -36,13 +34,12 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
     setXatolik({});
   }, [tanlanganXodim, ochiq, lavozimlarBazasi]);
 
-  // Takror ism: shu oy ro'yxatida boshqa xodimda bor bo'lsa (tahrirlanayotgan xodimning o'zi hisobga olinmaydi).
-  // Katta-kichik harf, ortiqcha bo'sh joy va tutuq belgisining turi farq qilmaydi (lib/hisob.ts ismKaliti).
-  const royxat = faolIshchilar(ishchilar);
-  const takrorQator = ism.trim() ? royxat.findIndex((x) => x.id !== tanlanganXodim?.id && ismKaliti(x.ism) === ismKaliti(ism)) : -1;
+  // Takror ism saqlanmaydi: shu oy ro'yxatida boshqa xodimda bor bo'lsa (tahrirlanayotgan xodimning o'zi hisobga olinmaydi).
+  // Katta-kichik harf, ortiqcha bo'sh joy va tutuq belgisining turi farq qilmaydi. Server ham tekshiradi (app/api/xotira).
+  const takrorQator = ism.trim()
+    ? faolIshchilar(ishchilar).findIndex((x) => x.id !== tanlanganXodim?.id && ismKaliti(x.ism) === ismKaliti(ism))
+    : -1;
   const takrorXabari = takrorQator >= 0 ? `«${ism.trim()}» — bu ism ro'yxatda bor (${takrorQator + 1}-qator)` : '';
-  // Masterda mavjud xodimning ismi yopiq (avans qatorlari ism bo'yicha bog'langan, ularni faqat admin ko'radi)
-  const ismYopiq = !!tanlanganXodim && !ismniOzgartiraOladi;
 
   const formaniSaqlash = (e: React.FormEvent) => {
     e.preventDefault();
@@ -64,8 +61,7 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
       <form onSubmit={formaniSaqlash} className="space-y-4">
         <Maydon
           yorliq="Ism-familiya"
-          autoFocus={!ismYopiq}
-          readOnly={ismYopiq}
+          autoFocus
           value={ism}
           onChange={(e) => {
             setIsm(e.target.value);
@@ -73,8 +69,6 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
           }}
           placeholder="Ismni kiriting"
           xato={xatolik.ism || takrorXabari || undefined}
-          izoh={ismYopiq ? "Ismni faqat admin o'zgartiradi" : undefined}
-          className={ismYopiq ? 'bg-sirt-2 text-matn-3 cursor-default' : undefined}
         />
 
         <Tanlash
