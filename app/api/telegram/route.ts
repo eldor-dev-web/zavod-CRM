@@ -86,6 +86,9 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
   return qatorlar.join('\n');
 }
 
+// Baza javob bermadi — oylik taxminiy raqam bilan ko'rsatilmaydi; bu urinish 3 tadan biri hisoblanmaydi
+const VAQTINCHA_XATO = 'Hozir hisobni olib bo\'lmadi. 1–2 daqiqadan keyin qayta urinib ko\'ring.';
+
 // --- HISOBOT JADVALI ---
 // Bot faqat har oyning 1–5 kunlari ochiq va O'TGAN oyning hisobotini ko'rsatadi.
 // Bu 5 kun ichida har bir ishchi hisobotni ko'pi bilan 3 marta ko'ra oladi.
@@ -195,7 +198,14 @@ export async function POST(req: Request) {
       }
 
       const tozaTel = raqamniTozalash(contact.phone_number);
-      const ishchi = tozaTel.length === 9 ? await ishchiniTopish(tozaTel, hisobotOyi) : null;
+      let ishchi: Ishchi | null = null;
+      try {
+        ishchi = tozaTel.length === 9 ? await ishchiniTopish(tozaTel, hisobotOyi) : null;
+      } catch (err) {
+        console.error('Bot: ishchilar ro\'yxatini o\'qib bo\'lmadi:', err);
+        await telegramXabarYuborish(token, chatId, VAQTINCHA_XATO, RAQAM_TUGMASI);
+        return NextResponse.json({ ok: true });
+      }
 
       if (!ishchi) {
         await telegramXabarYuborish(
@@ -220,7 +230,16 @@ export async function POST(req: Request) {
         return NextResponse.json({ ok: true });
       }
 
-      await telegramXabarYuborish(token, chatId, await hisobotMatni(ishchi, hisobotOyi), { remove_keyboard: true });
+      // Oylik faqat hamma ma'lumot o'qilgandan keyin ko'rsatiladi (lib/oylikServer.ts)
+      let hisobot: string;
+      try {
+        hisobot = await hisobotMatni(ishchi, hisobotOyi);
+      } catch (err) {
+        console.error('Bot: oylik hisobini tayyorlab bo\'lmadi:', err);
+        await telegramXabarYuborish(token, chatId, VAQTINCHA_XATO, RAQAM_TUGMASI);
+        return NextResponse.json({ ok: true });
+      }
+      await telegramXabarYuborish(token, chatId, hisobot, { remove_keyboard: true });
       await sorovniYozish(tozaTel, { oy: joriyOy, soni: soni + 1, sana: bugun });
       return NextResponse.json({ ok: true });
     }

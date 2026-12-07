@@ -30,9 +30,17 @@ export async function xotiradanOlish<T>(kalit: string, standart: T): Promise<T> 
   }
 }
 
-// Shu oyning ishchilari (Ishchilar sahifasidagi tartibda)
+// QAT'IY O'QISH — oylik hisobi uchun (bot va oylik PDF). Baza javob bermasa XATO beriladi: taxminiy yoki standart
+// qiymat bilan hisoblanmaydi. Bot ishchiga "keyinroq urinib ko'ring" deydi, PDF esa keyingi urinishda qayta tayyorlanadi.
+// Yozuv bazada umuman yo'q bo'lsa (masalan, sozlama hali kiritilmagan) — standart, sahifalar ham shunday hisoblaydi.
+async function qatiyOlish<T>(kalit: string, standart: T): Promise<T> {
+  const qator = await prisma.tizimXotira.findUnique({ where: { kalit } });
+  return jsonOchish<T>(qator?.qiymat, standart);
+}
+
+// Shu oyning ishchilari (Ishchilar sahifasidagi tartibda). Baza javob bermasa — xato.
 export async function oyIshchilari(oy: string): Promise<Ishchi[]> {
-  return faolIshchilar(await xotiradanOlish<unknown>(KALIT.ishchilar(oy), []));
+  return faolIshchilar(await qatiyOlish<unknown>(KALIT.ishchilar(oy), []));
 }
 
 // Yangi oyga ishchilarni ko'chirish — oyiga BIR MARTA, faqat 1-sanada (/api/hisobot/kunlik, 08:00).
@@ -82,17 +90,18 @@ export async function oyIshchilariniTaminlash(oy: string): Promise<{ holat: 'old
   return { holat: 'manba_yoq' };
 }
 
+// Oylik hisobi uchun hamma ma'lumot. Birortasi o'qilmasa — XATO (hammasi o'qilmaguncha hisoblanmaydi).
 export async function oylikManbalari(oy: string): Promise<OylikManbalari> {
   const [davomat, lavozimlar, qoshimcha, brakJadvali, brakStavkalari, eslatmalar, tarix, ishchilar] = await Promise.all([
-    oyDavomati(oy).catch(() => ({})), // davomat har oy alohida (lib/davomatServer.ts)
-    xotiradanOlish(KALIT.lavozimlar, STANDART_LAVOZIMLAR),
-    xotiradanOlish<unknown>(KALIT.operatorQoshimcha, STANDART_OPERATOR_QOSHIMCHA),
+    oyDavomati(oy), // davomat har oy alohida (lib/davomatServer.ts)
+    qatiyOlish(KALIT.lavozimlar, STANDART_LAVOZIMLAR),
+    qatiyOlish<unknown>(KALIT.operatorQoshimcha, STANDART_OPERATOR_QOSHIMCHA),
     // Braklar smenalardan hisoblanadi (Braklar sahifasi bilan bir xil)
-    oyBraklari(oy).then((b) => b.jadval).catch(() => ({})),
-    xotiradanOlish(KALIT.brakStavkalari, STANDART_BRAK_STAVKALARI),
-    // Avans daftari bazada oddiy matn (JSON emas): jsonOchish uni bo'sh deb qaytarardi va avans hech qachon ushlanmasdi
-    prisma.tizimXotira.findUnique({ where: { kalit: KALIT.eslatmalar(oy) } }).then((q) => matnOchish(q?.qiymat)).catch(() => ''),
-    xotiradanOlish<SozlamaTarixi>(KALIT.sozlamaTarixi, {}),
+    oyBraklari(oy).then((b) => b.jadval),
+    qatiyOlish(KALIT.brakStavkalari, STANDART_BRAK_STAVKALARI),
+    // Avans daftari bazada oddiy matn (JSON emas) — matnOchish bilan o'qiladi
+    prisma.tizimXotira.findUnique({ where: { kalit: KALIT.eslatmalar(oy) } }).then((q) => matnOchish(q?.qiymat)),
+    qatiyOlish<SozlamaTarixi>(KALIT.sozlamaTarixi, {}),
     oyIshchilari(oy)
   ]);
   // Shu oyda amal qilgan sozlamalar (o'tgan oylar eski stavka bilan)
