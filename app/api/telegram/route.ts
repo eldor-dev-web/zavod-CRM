@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import prisma from '@/lib/prisma';
-import { avansQatorlari, ishchiOyligi, pulFormat, type Ishchi } from '@/lib/hisob';
+import { aniqSon, avansQatorlari, ishchiOyligi, pulFormat, type Ishchi } from '@/lib/hisob';
 import { oyIshchilari, oylikManbalari, xotiradanOlish } from '@/lib/oylikServer';
 import { boshliqniUlash } from '@/lib/oylikQaydnoma';
 import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
@@ -64,7 +64,8 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
   if (o.operator && o.jamiMoshina > 0) qatorlar.push(`• <b>Qo'shimcha moshina:</b> ${o.jamiMoshina} ta`);
   if (o.hisoblangan > 0) qatorlar.push(`• <b>Hisoblangan:</b> ${pulFormat(o.hisoblangan)} UZS`);
   if (o.brakJarima > 0) {
-    const metrlar = [o.brakIgna > 0 ? `igna ${o.brakIgna} m` : '', o.brakLux > 0 ? `lux ${o.brakLux} m` : '']
+    // Metrlar aniq son ko'rinishida (0,1 + 0,2 = "0,3", kompyuter shovqinisiz) — sahifa va PDF bilan bir xil
+    const metrlar = [o.brakIgna > 0 ? `igna ${aniqSon(o.brakIgna)} m` : '', o.brakLux > 0 ? `lux ${aniqSon(o.brakLux)} m` : '']
       .filter(Boolean)
       .join(', ');
     qatorlar.push(`• <b>Brak jarimasi:</b> -${pulFormat(o.brakJarima)} UZS (${metrlar})`);
