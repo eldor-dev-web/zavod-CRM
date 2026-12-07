@@ -2,18 +2,22 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { avansJami, noaniqQatorlarSoni, pulFormat, type Ishchi } from '@/lib/hisob';
 import { toshkentSana } from '@/lib/sana';
-import { Oyna, Tugma, Ogohlantirish, Korsatkich, cn } from '@/components/ui';
+import { Oyna, Tugma, Ogohlantirish, Korsatkich, Ikonka, tasdiqla, xabarBer, cn } from '@/components/ui';
 import ZiddiyatOgohlantirish from '@/components/ZiddiyatOgohlantirish';
 import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 
 // AVANS DAFTARI (faqat admin) — sodda versiya.
 // Bitta Notes: ism yozilgan qatordagi summa shu ishchining avansi (oylik ham, bot ham shundan hisoblaydi).
 // "+ Xodim" -> oyna: Ism (yozganda ro'yxat chiqadi), Summa, Izoh (ixtiyoriy) -> Saqlash -> Notes'ga qator tushadi.
+// Notes faqat o'qish uchun: qo'lda yozilmaydi, shuning uchun qator formati doim bir xil va hisob adashmaydi.
+// Xato qatorni o'chirish: qator ustiga bir marta bosiladi -> yonida × chiqadi -> tasdiqlanadi.
+// To'g'ri summa keyin "+ Xodim" orqali qaytadan qo'shiladi.
 export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = false }: { tanlanganOy: string; ishchilar?: Ishchi[]; yopiq?: boolean }) {
   const [matn, setMatn] = useState('');
-  const [qulflangan, setQulflangan] = useState(true);
   const [bugunSana, setBugunSana] = useState('');
-  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  // Bosilgan qator (yonida × ko'rinadi): qaysi oy, matndagi tartib raqami va qatorning o'zi
+  const [tanlangan, setTanlangan] = useState<{ kalit: string; i: number; q: string } | null>(null);
+  const notesRef = useRef<HTMLDivElement>(null);
 
   // Oyna
   const [oynaOchiq, setOynaOchiq] = useState(false);
@@ -26,24 +30,10 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
 
   const xotiraKaliti = `zavod_eslatmalar_${tanlanganOy}`;
 
-  // Boshqa qurilmada yozilgan avans kelsa — darhol ko'rsatamiz. Birlashtirilgan matn shu qurilmadagi
-  // yozuvlarni ham o'z ichiga oladi; yozib turgan bo'lsangiz, kursor joyida qoladi.
+  // Boshqa qurilmada yozilgan avans kelsa — darhol ko'rsatamiz (birlashtirilgan matn shu qurilmadagi yozuvlarni ham o'z ichiga oladi)
   useXotiraYangilanishi(
     (k) => k === xotiraKaliti,
-    () => {
-      const ta = textareaRef.current;
-      const yozilmoqda = !!ta && document.activeElement === ta;
-      const bosh = ta?.selectionStart ?? 0;
-      const oxir = ta?.selectionEnd ?? 0;
-      setMatn(localStorage.getItem(xotiraKaliti) || '');
-      if (yozilmoqda && ta) {
-        requestAnimationFrame(() => {
-          try {
-            ta.setSelectionRange(bosh, oxir);
-          } catch {}
-        });
-      }
-    }
+    () => setMatn(localStorage.getItem(xotiraKaliti) || '')
   );
 
   useEffect(() => {
@@ -51,25 +41,59 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
     setMatn(localStorage.getItem(xotiraKaliti) || '');
   }, [xotiraKaliti]);
 
-  // Matn ko'paygan sari oynani cho'zish (skrollsiz hamma yozuv ko'rinadi)
-  useEffect(() => {
-    if (textareaRef.current) {
-      textareaRef.current.style.height = 'auto';
-      textareaRef.current.style.height = `${Math.max(150, textareaRef.current.scrollHeight)}px`;
-    }
-  }, [matn]);
-
   const matnniSaqlash = (yangi: string) => {
     setMatn(yangi);
     localStorage.setItem(xotiraKaliti, yangi);
   };
 
-  // Enter bosilganda katta sonlarni 200,000 ko'rinishiga keltirish
-  const klaviaturaBosilganda = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter') {
-      const f = matn.replace(/\b(\d{4,9})\b/g, (r) => Number(r).toLocaleString('en-US'));
-      if (f !== matn) matnniSaqlash(f);
+  // Ekrandagi qatorlar (bo'sh qatorlar ko'rsatilmaydi; i — matndagi asl o'rni)
+  const qatorlar = useMemo(
+    () => matn.split('\n').map((q, i) => ({ q, i })).filter((x) => x.q.trim() !== ''),
+    [matn]
+  );
+
+  // Belgi faqat shu oyda, oy ochiq va qator o'zgarmagan bo'lsa amal qiladi:
+  // oy almashsa, yopilsa yoki boshqa qurilmadan yangilanish kelib qator o'zgarsa — × o'zi yo'qoladi
+  const belgi =
+    tanlangan && !yopiq && tanlangan.kalit === xotiraKaliti && matn.split('\n')[tanlangan.i] === tanlangan.q ? tanlangan : null;
+
+  // Notes'dan tashqariga bosilsa yoki Esc — × yo'qoladi
+  useEffect(() => {
+    if (!belgi) return;
+    const tashqarida = (e: PointerEvent) => {
+      if (!notesRef.current?.contains(e.target as Node)) setTanlangan(null);
+    };
+    const esc = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setTanlangan(null);
+    };
+    document.addEventListener('pointerdown', tashqarida);
+    document.addEventListener('keydown', esc);
+    return () => {
+      document.removeEventListener('pointerdown', tashqarida);
+      document.removeEventListener('keydown', esc);
+    };
+  }, [belgi]);
+
+  const qatorniBosish = (i: number, q: string) => {
+    if (yopiq) return;
+    setTanlangan(belgi?.i === i ? null : { kalit: xotiraKaliti, i, q });
+  };
+
+  // Qatorni o'chirish. Tasdiqdan keyin shu qurilmadagi eng oxirgi matndan olib tashlanadi:
+  // shu orada boshqa qurilmadan yangi yozuv kelgan bo'lsa ham boshqa qator o'chib ketmaydi.
+  const qatorniOchirish = async (i: number, q: string) => {
+    if (yopiq) return;
+    const ha = await tasdiqla({ sarlavha: "Qatorni o'chirasizmi?", matn: q.trim(), tasdiqMatni: "O'chirish", xavfli: true });
+    setTanlangan(null);
+    if (!ha) return;
+    const hozirgi = (localStorage.getItem(xotiraKaliti) || '').split('\n');
+    const joy = hozirgi[i] === q ? i : hozirgi.indexOf(q);
+    if (joy === -1) {
+      xabarBer("Bu qator o'zgargan — qaytadan tanlab o'chiring", 'xato');
+      return;
     }
+    hozirgi.splice(joy, 1);
+    matnniSaqlash(hozirgi.join('\n'));
   };
 
   // Tanlangan oy joriy oy bo'lmasa, sana o'sha oyning 1-kuni qo'yiladi
@@ -155,36 +179,64 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
       )}
 
       <div className="bg-sirt border border-chiziq rounded-karta overflow-hidden">
-        {/* TEPA: Notes + Tahrirlash + "+ Xodim" */}
+        {/* TEPA: Notes + "+ Xodim" */}
         <div className="flex items-center gap-2 px-3 md:px-4 py-2.5 border-b border-chiziq">
           <span className="mr-auto text-sm md:text-base font-semibold text-matn">Notes</span>
           {!yopiq && (
-            <>
-              <Tugma kichik ikonka={qulflangan ? 'tahrir' : 'tasdiq'} onClick={() => setQulflangan(!qulflangan)}>
-                {qulflangan ? 'Tahrirlash' : 'Tayyor'}
-              </Tugma>
-              <Tugma kichik tur="asosiy" ikonka="qoshish" onClick={oynaniOchish}>
-                Xodim
-              </Tugma>
-            </>
+            <Tugma kichik tur="asosiy" ikonka="qoshish" onClick={oynaniOchish}>
+              Xodim
+            </Tugma>
           )}
         </div>
 
-        {/* NOTES */}
+        {/* NOTES: faqat o'qish uchun. Qator ustiga bir marta bosilsa — yonida × (o'chirish) chiqadi */}
         <div className="p-2.5 md:p-3">
-          <textarea
-            ref={textareaRef}
-            readOnly={qulflangan || yopiq}
-            value={matn}
-            onChange={(e) => matnniSaqlash(e.target.value)}
-            onKeyDown={klaviaturaBosilganda}
-            onDoubleClick={() => qulflangan && !yopiq && setQulflangan(false)}
-            placeholder="Hali yozuv yo‘q. “+ Xodim” tugmasini bosing."
-            className={cn(
-              'w-full overflow-hidden resize-none min-h-[150px] text-base md:text-sm leading-7 text-matn placeholder:text-matn-3 outline-none rounded-boshqaruv p-3 transition-colors',
-              qulflangan || yopiq ? 'bg-sirt-2 cursor-default' : 'bg-sirt ring-2 ring-asosiy/30 focus:ring-asosiy/60'
+          <div ref={notesRef} className="min-h-[150px] rounded-boshqaruv bg-sirt-2 p-3 text-base md:text-sm leading-7 text-matn">
+            {qatorlar.length === 0 ? (
+              <p className="text-matn-3">Hali yozuv yo‘q. “+ Xodim” tugmasini bosing.</p>
+            ) : (
+              qatorlar.map(({ q, i }) => {
+                const belgilangan = belgi?.i === i;
+                return (
+                  <div
+                    key={i}
+                    role={yopiq ? undefined : 'button'}
+                    tabIndex={yopiq ? undefined : 0}
+                    aria-pressed={yopiq ? undefined : belgilangan}
+                    onClick={() => qatorniBosish(i, q)}
+                    onKeyDown={(e) => {
+                      if (e.target !== e.currentTarget) return; // × tugmasining o'z Enter'i ishlasin
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        qatorniBosish(i, q);
+                      }
+                    }}
+                    className={cn(
+                      'flex items-start gap-2 -mx-1.5 px-1.5 rounded-boshqaruv transition-colors outline-none',
+                      !yopiq && 'cursor-pointer hover:bg-sirt focus-visible:ring-2 focus-visible:ring-asosiy/40',
+                      belgilangan && 'bg-asosiy-och hover:bg-asosiy-och'
+                    )}
+                  >
+                    <span className="min-w-0 flex-1 whitespace-pre-wrap break-words">{q}</span>
+                    {belgilangan && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          qatorniOchirish(i, q);
+                        }}
+                        aria-label="Qatorni o'chirish"
+                        title="O'chirish"
+                        className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-boshqaruv text-xato transition-colors hover:bg-xato-och"
+                      >
+                        <Ikonka nom="yopish" className="w-4 h-4" />
+                      </button>
+                    )}
+                  </div>
+                );
+              })
             )}
-          />
+          </div>
         </div>
       </div>
 
