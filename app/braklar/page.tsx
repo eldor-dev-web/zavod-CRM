@@ -1,7 +1,7 @@
 'use client';
 import React, { useState, useEffect } from 'react';
 import BraklarJadvali from '@/components/BraklarJadvali';
-import { aniqSon, brakHisobi, faolIshchilar, oyKunlariSoni, operatormi, oySozlamasi, KALIT, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, type Ishchi } from '@/lib/hisob';
+import { aniqSon, brakHisobi, faolIshchilar, oyKunlariSoni, oydaOperatorBolganmi, oySozlamasi, KALIT, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, type Ishchi } from '@/lib/hisob';
 import { oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy } from '@/lib/sana';
@@ -27,7 +27,8 @@ export default function BraklarSahifasi() {
   // Braklar smenalardan hisoblanadi (serverda; baza ulanmasa — shu qurilmadagi smenalardan)
   const malumotlarniYuklash = async (oy: string) => {
     const xodimlar = faolIshchilar(oyIshchilari(oy));
-    setIshchilarBazasi(xodimlar.filter(operatormi));
+    // Oyning birorta kunida operator bo'lganlar (oy o'rtasida boshqa lavozimga o'tgan bo'lsa ham)
+    setIshchilarBazasi(xodimlar.filter(oydaOperatorBolganmi));
 
     const saqlanganIsmlar = localStorage.getItem(`zavod_brak_ismlar_${oy}`);
     if (saqlanganIsmlar) {

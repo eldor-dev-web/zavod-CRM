@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import IshchilarJadvali from '@/components/IshchilarJadvali';
 import XodimModal from '@/components/XodimModal';
-import { aniqSon, ishchiOyligi, ochirishXatosi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
+import { aniqSon, ishchiOyligi, ochirishXatosi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type LavozimOzgarishi, type SozlamaTarixi } from '@/lib/hisob';
 import { oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy, toshkentSana } from '@/lib/sana';
@@ -89,12 +89,20 @@ export default function IshchilarSahifasi() {
     }
   );
 
-  const xodimniSaqlash = (xodimData: { id?: Ishchi['id']; ism: string; lavozimi: string; telefon: string }) => {
+  const xodimniSaqlash = (xodimData: { id?: Ishchi['id']; ism: string; lavozimi: string; telefon: string; lavozimOzgarishlari?: LavozimOzgarishi[] }) => {
     if (yopiq) return;
     setIsModified(true);
     if (xodimData.id) {
+      // Oy ichidagi lavozim o'zgarishlari: bo'sh bo'lsa yozuvdan olib tashlanadi (butun oy bitta lavozim)
+      const { lavozimOzgarishlari, ...qolgan } = xodimData;
       setIshchilar((prev) =>
-        prev.map((item) => (item.id === xodimData.id ? { ...item, ...xodimData } : item))
+        prev.map((item) => {
+          if (item.id !== xodimData.id) return item;
+          if (lavozimOzgarishlari === undefined) return { ...item, ...qolgan };
+          const yangi = { ...item, ...qolgan };
+          delete yangi.lavozimOzgarishlari;
+          return lavozimOzgarishlari && lavozimOzgarishlari.length > 0 ? { ...yangi, lavozimOzgarishlari } : yangi;
+        })
       );
     } else {
       const yangi = {
@@ -229,10 +237,13 @@ export default function IshchilarSahifasi() {
         ochiq={modalOchiq}
         yopish={() => setModalOchiq(false)}
         tanlanganXodim={tanlanganXodim}
-        lavozimlarBazasi={lavozimlarBazasi}
+        lavozimlarBazasi={oySozlama.lavozimlar}
         saqlash={xodimniSaqlash}
         ochirish={xodimniOchirish}
         ishchilar={ishchilar}
+        oy={tanlanganOy}
+        davomat={davomat}
+        bugun={bugun}
       />
     </div>
   );

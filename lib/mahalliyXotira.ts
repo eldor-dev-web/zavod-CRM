@@ -1,7 +1,7 @@
 // Brauzer xotirasi (localStorage) bilan ishlash uchun yordamchilar.
 // Faqat brauzerda (client component'larda) chaqiriladi.
 
-import { faolIshchilar, KALIT, type Ishchi } from '@/lib/hisob';
+import { faolIshchilar, KALIT, yangiOyNusxasi, type Ishchi } from '@/lib/hisob';
 import { toshkentOy } from '@/lib/sana';
 
 export function oqish<T>(kalit: string, standart: T): T {
@@ -48,8 +48,8 @@ export function oyIshchilari(oy: string): Ishchi[] {
     const xodimlar = faolIshchilar(oqish<unknown>(k, []));
     if (xodimlar.length === 0) continue;
 
-    // Hamma xodim, barcha ma'lumoti bilan (soni va lavozimidan qat'i nazar)
-    const nusxa: Ishchi[] = xodimlar.map((x) => ({ ...x, ism: String(x.ism).trim() }));
+    // Hamma xodim, barcha ma'lumoti bilan (soni va lavozimidan qat'i nazar); o'tgan oydagi lavozim o'zgarishlari olinmaydi
+    const nusxa: Ishchi[] = xodimlar.map(yangiOyNusxasi);
 
     // Faqat joriy oy saqlanadi (kelgusi oyni ko'rganda — faqat ko'rsatiladi: haqiqiy ko'chirish o'sha oyning 1-sanasida).
     // Saqlashga ruxsati borlar: admin, master

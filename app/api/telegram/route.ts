@@ -62,7 +62,14 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
     '',
     `• <b>Ishlagan kuni:</b> ${o.jamiKun} kun`
   ];
-  if (o.operator && o.jamiMoshina > 0) qatorlar.push(`• <b>Qo'shimcha moshina:</b> ${o.jamiMoshina} ta`);
+  // Oy ichida lavozim o'zgargan bo'lsa — har lavozim alohida: necha kun, qaysi stavkada
+  if (o.qismlar.length > 1) {
+    o.qismlar.forEach((q) => {
+      qatorlar.push(`    ↳ <i>${q.dan}–${q.gacha}: ${htmlXavfsiz(q.lavozim || 'Xodim')} — ${q.kun} kun × ${pulFormat(q.stavka)} = ${pulFormat(q.asosiy)}</i>`);
+    });
+  }
+  // Faqat operator kunlaridagi moshina hisoblanadi
+  if (o.hisobMoshina > 0) qatorlar.push(`• <b>Qo'shimcha moshina:</b> ${o.hisobMoshina} ta`);
   if (o.hisoblangan > 0) qatorlar.push(`• <b>Hisoblangan:</b> ${pulFormat(o.hisoblangan)} UZS`);
   if (o.brakJarima > 0) {
     // Metrlar aniq son ko'rinishida (0,1 + 0,2 = "0,3", kompyuter shovqinisiz) — sahifa va PDF bilan bir xil

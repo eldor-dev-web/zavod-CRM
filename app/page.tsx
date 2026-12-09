@@ -1,7 +1,7 @@
 'use client';
 import React, { useState, useEffect, useCallback, useRef } from 'react';
 import Link from 'next/link';
-import { aniqSon, ishchiOyligi, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA } from '@/lib/hisob';
+import { aniqSon, ishchiOyligi, faolIshchilar, KALIT, lavozimiTopilmaganlar, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA } from '@/lib/hisob';
 import { oqish, oyIshchilari } from '@/lib/mahalliyXotira';
 import { oldingiOy, sanagaKunQoshish, toshkentOy, toshkentSana } from '@/lib/sana';
 import { OY_YOPILISH_KUNI } from '@/lib/oyQulfi';
@@ -71,6 +71,24 @@ async function diqqatBandlari(): Promise<DiqqatBandi[]> {
     // 2. Operatorsiz brak — hech kimning oyligiga hisoblanmaydi
     if (topilmadi > 0) {
       bandlar.push({ kalit: `brak_${oy}`, ikonka: 'ogohlantirish', href: '/braklar', xato: true, sarlavha: `${topilmadi} ta brak operatorsiz${oyIzohi}`, izoh: "Hech kimning oyligiga hisoblanmadi" });
+    }
+    // 2a. Lavozimi sozlamalarda yo'q xodimlar — o'sha kunlari 0 so'mdan hisoblanadi (shu oyda amal qilgan sozlama bo'yicha)
+    const oyLavozimlari = oySozlamasi(
+      oy,
+      { lavozimlar: oqish(KALIT.lavozimlar, STANDART_LAVOZIMLAR), operatorQoshimcha: STANDART_OPERATOR_QOSHIMCHA, brakStavkalari: STANDART_BRAK_STAVKALARI },
+      oqish(KALIT.sozlamaTarixi, {})
+    ).lavozimlar;
+    const lavozimsizlar = lavozimiTopilmaganlar(oyIshchilari(oy), oyLavozimlari);
+    if (lavozimsizlar.length > 0) {
+      const ismlar = lavozimsizlar.slice(0, 3).map((x) => String(x.ism ?? '').trim()).join(', ');
+      bandlar.push({
+        kalit: `lavozim_${oy}`,
+        ikonka: 'ogohlantirish',
+        href: '/ishchilar',
+        xato: true,
+        sarlavha: `${lavozimsizlar.length} ta xodimning lavozimi sozlamalarda yo'q${oyIzohi}`,
+        izoh: `${ismlar}${lavozimsizlar.length > 3 ? ` va yana ${lavozimsizlar.length - 3} ta` : ''} — oyligi 0 hisoblanmoqda`
+      });
     }
     // 3. Smena ishlagan (rulon bor), lekin davomat belgilanmagan kunlar (kechagacha)
     if (smenalar) {

@@ -15,6 +15,7 @@ import {
   STANDART_LAVOZIMLAR,
   STANDART_OPERATOR_QOSHIMCHA,
   type Ishchi,
+  yangiOyNusxasi,
   type OylikManbalari,
   type SozlamaTarixi
 } from '@/lib/hisob';
@@ -72,7 +73,8 @@ export async function oyIshchilariniTaminlash(oy: string): Promise<{ holat: 'old
   for (const r of oldingilar) {
     const xodimlar = faolIshchilar(jsonOchish<unknown>(r.qiymat, []));
     if (xodimlar.length === 0) continue;
-    const qiymat = JSON.stringify(xodimlar.map((x) => ({ ...x, ism: String(x.ism).trim() })));
+    // O'tgan oydagi lavozim o'zgarishlari olinmaydi (yangi oy hozirgi lavozimdan boshlanadi)
+    const qiymat = JSON.stringify(xodimlar.map(yangiOyNusxasi));
     try {
       if (mavjud) {
         // Bo'sh ro'yxat bor edi: shu orada boshqa qurilma yozib ulgurgan bo'lsa — tegmaymiz

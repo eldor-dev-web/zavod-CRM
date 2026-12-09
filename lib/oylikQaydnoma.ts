@@ -5,7 +5,7 @@
 // Rulon kanaliga HECH QACHON yuborilmaydi.
 // ============================================================
 import prisma from '@/lib/prisma';
-import { aniqSon, ishchiOyligi, pulFormat } from '@/lib/hisob';
+import { aniqSon, ishchiOyligi, pulFormat, son, type OylikNatija } from '@/lib/hisob';
 import { oldingiOy, toshkentVaqtMatni } from '@/lib/sana';
 import { oyYopilganmi } from '@/lib/oyQulfi';
 import { PdfSahifa, pdfYasash, pdfMatn, qisqartirish } from '@/lib/pdf';
@@ -107,6 +107,8 @@ export type QaydnomaQatori = {
   brak: number; // brak jarimasi, so'm
   avans: number;
   sof: number; // qo'lga tegadi
+  lavozimTopilmadi: boolean; // lavozimi sozlamalarda yo'q — o'sha kunlar 0 so'm (qizil)
+  izoh: string | null; // qator ostidagi hisob izohi: oy ichida lavozim o'zgargan yoki lavozimi sozlamalarda yo'q
 };
 
 export type QaydnomaJamlari = {
@@ -121,6 +123,24 @@ export type QaydnomaJamlari = {
   lux: number; // lux brak, metr
 };
 
+// Qator ostidagi izoh (PDF shrifti faqat lotin: tire va "x" bilan).
+// Oy ichida lavozim o'zgargan: "1-14: 10 kun x 175 000 (Operator) + 3 moshina x 20 000 = 1 810 000  |  15-31: 12 kun x 300 000 (mexaynik) = 3 600 000"
+export function hisobIzohi(o: OylikNatija, moshinaNarxi: number): string | null {
+  if (o.qismlar.length > 1) {
+    return o.qismlar
+      .map((q) => {
+        let t = `${q.dan}-${q.gacha}: ${q.kun} kun x ${pulFormat(q.stavka)} (${q.lavozim || '-'}${q.topildi ? '' : ", sozlamalarda yo'q"})`;
+        if (q.operator && q.moshina > 0) t += ` + ${q.moshina} moshina x ${pulFormat(moshinaNarxi)}`;
+        return `${t} = ${pulFormat(q.asosiy + q.qoshimcha)}`;
+      })
+      .join('  |  ');
+  }
+  if (!o.lavozimTopilmadi) return null;
+  return o.lavozim
+    ? `Lavozim "${o.lavozim}" sozlamalarda yo'q - ${o.jamiKun} kun 0 so'mdan hisoblandi`
+    : `Lavozim tanlanmagan - ${o.jamiKun} kun 0 so'mdan hisoblandi`;
+}
+
 export async function qaydnomaMalumoti(oy: string): Promise<{ qatorlar: QaydnomaQatori[]; jami: QaydnomaJamlari }> {
   const [ishchilar, manbalar] = await Promise.all([oyIshchilari(oy), oylikManbalari(oy)]);
   const qatorlar: QaydnomaQatori[] = [];
@@ -128,20 +148,24 @@ export async function qaydnomaMalumoti(oy: string): Promise<{ qatorlar: Qaydnoma
 
   for (const ishchi of ishchilar) {
     const o = ishchiOyligi(ishchi, oy, manbalar);
-    // Hisoblangan puli ham, avansi ham (va brak jarimasi ham) yo'q ishchi ro'yxatga kirmaydi
-    if (o.hisoblangan === 0 && o.avans === 0 && o.brakJarima === 0) continue;
+    // Ishlagan kuni ham, puli ham, avansi ham, brak jarimasi ham yo'q ishchi ro'yxatga kirmaydi.
+    // Kun ishlagan, lekin lavozimi sozlamalarda yo'q (0 so'm) ishchi KIRADI — qizil bilan, ko'rinib tursin.
+    if (o.jamiKun === 0 && o.hisoblangan === 0 && o.avans === 0 && o.brakJarima === 0) continue;
     qatorlar.push({
       ism: String(ishchi.ism ?? '').trim(),
       lavozim: o.lavozim || 'Xodim',
       kun: o.jamiKun,
-      moshina: o.operator ? o.jamiMoshina : null,
+      // Faqat operator kunlaridagi (hisoblangan) moshina
+      moshina: o.operator ? o.hisobMoshina : null,
       hisoblangan: o.hisoblangan,
       brak: o.brakJarima,
       avans: o.avans,
-      sof: o.sof
+      sof: o.sof,
+      lavozimTopilmadi: o.lavozimTopilmadi,
+      izoh: hisobIzohi(o, son(manbalar.operatorQoshimcha))
     });
     jami.kun += o.jamiKun;
-    if (o.operator) jami.moshina += o.jamiMoshina;
+    jami.moshina += o.hisobMoshina;
     jami.hisoblangan += o.hisoblangan;
     jami.brak += o.brakJarima;
     jami.avans += o.avans;
@@ -201,6 +225,7 @@ const USTUNLAR: { nom: string; x: number; w: number; ong?: boolean }[] = [
   { nom: 'Imzo', x: 720, w: 86 }
 ];
 const QATOR = 18;
+const IZOH_QATORI = 13; // qator ostidagi hisob izohi
 const PASTKI_CHEGARA = 551; // bundan pastda faqat bet raqami
 
 export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
@@ -209,6 +234,8 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   let s = new PdfSahifa(true);
   let y = 0;
   let jadvalBoshi = 0;
+  // Shu betdagi izoh qatorlari: ichki tik chiziqlar ularni kesib o'tmaydi (izoh butun qator bo'ylab yoziladi)
+  let uzilishlar: [number, number][] = [];
 
   const katak = (u: (typeof USTUNLAR)[number], asos: number, matn: string, opt: { qalin?: boolean; rang?: Rang; olcham?: number } = {}) => {
     const olcham = opt.olcham ?? 9.5;
@@ -226,7 +253,15 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   // Shu betdagi jadval panjarasi (tik chiziqlar va tashqi chegara)
   const jadvalniYopish = () => {
     if (y <= jadvalBoshi) return;
-    USTUNLAR.forEach((u) => s.tikChiziq(u.x, jadvalBoshi, y, PANJARA));
+    USTUNLAR.forEach((u, i) => {
+      if (i < 2) return s.tikChiziq(u.x, jadvalBoshi, y, PANJARA); // chap chegara va T/r ustuni — butun
+      let bosh = jadvalBoshi;
+      uzilishlar.forEach(([a, b]) => {
+        if (a > bosh) s.tikChiziq(u.x, bosh, a, PANJARA);
+        bosh = b;
+      });
+      if (y > bosh) s.tikChiziq(u.x, bosh, y, PANJARA);
+    });
     s.tikChiziq(ONG, jadvalBoshi, y, PANJARA);
     s.chiziq(CHAP, jadvalBoshi, ONG, PANJARA);
     s.chiziq(CHAP, y, ONG, PANJARA);
@@ -236,6 +271,7 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
     if (jadvalBilan) jadvalniYopish();
     sahifalar.push(s);
     s = new PdfSahifa(true);
+    uzilishlar = [];
     s.tortburchak(0, 0, s.kenglik, 6, ASOSIY);
     s.matn(CHAP, 34, `${sarlavhaMatni} (davomi)`, { olcham: 11, qalin: true });
     y = 48;
@@ -270,13 +306,14 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   y = 124;
   jadvalSarlavhasi();
   o.qatorlar.forEach((q, i) => {
-    if (y + QATOR > PASTKI_CHEGARA) yangiBet(true);
-    if (i % 2 === 1) s.tortburchak(CHAP, y, ONG - CHAP, QATOR, [0.985, 0.987, 0.992]);
+    const balandlik = QATOR + (q.izoh ? IZOH_QATORI : 0);
+    if (y + balandlik > PASTKI_CHEGARA) yangiBet(true);
+    if (i % 2 === 1) s.tortburchak(CHAP, y, ONG - CHAP, balandlik, [0.985, 0.987, 0.992]);
     s.chiziq(CHAP, y, ONG, PANJARA); // qatorning ustki chizig'i (fon ustidan chiziladi)
     const asos = y + 12.5;
     katak(USTUNLAR[0], asos, String(i + 1), { rang: OCH_KULRANG });
     katak(USTUNLAR[1], asos, q.ism, { qalin: true });
-    katak(USTUNLAR[2], asos, q.lavozim, { rang: KULRANG });
+    katak(USTUNLAR[2], asos, q.lavozim, { rang: q.lavozimTopilmadi ? QIZIL : KULRANG });
     katak(USTUNLAR[3], asos, String(q.kun));
     katak(USTUNLAR[4], asos, q.moshina === null ? '-' : String(q.moshina));
     katak(USTUNLAR[5], asos, pulFormat(q.hisoblangan));
@@ -284,6 +321,13 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
     katak(USTUNLAR[7], asos, q.avans > 0 ? pulFormat(q.avans) : '-', { rang: q.avans > 0 ? undefined : OCH_KULRANG });
     katak(USTUNLAR[8], asos, pulFormat(q.sof), { qalin: true });
     y += QATOR;
+    // Hisob izohi (oy ichida lavozim o'zgargan / lavozimi sozlamalarda yo'q) — F.I.Sh ustunidan o'ngga, kichik kulrang
+    if (q.izoh) {
+      const x = USTUNLAR[1].x + 5;
+      s.matn(x, y + 8.5, qisqartirish(pdfMatn(q.izoh), 7.5, ONG - 5 - x), { olcham: 7.5, rang: q.lavozimTopilmadi ? QIZIL : KULRANG });
+      uzilishlar.push([y, y + IZOH_QATORI]);
+      y += IZOH_QATORI;
+    }
   });
 
   // JAMI qatori

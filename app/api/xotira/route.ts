@@ -4,7 +4,23 @@ import { PIN_KALITI } from '@/lib/pinlar';
 import { sorovRoli, type Rol } from '@/lib/sessiya';
 import { kalitOyi, oyYopilganmi } from '@/lib/oyQulfi';
 import { toshkentSana } from '@/lib/sana';
-import { avansdaIsmniAlmashtirish, faolIshchilar, ishchilarRoyxatiXatosi, ismKaliti, jsonOchish, KALIT, matnOchish, ochirishXatosi, type Ishchi } from '@/lib/hisob';
+import {
+  avansdaIsmniAlmashtirish,
+  faolIshchilar,
+  ishchilarRoyxatiXatosi,
+  ismKaliti,
+  jsonOchish,
+  KALIT,
+  lavozimlarXatosi,
+  matnOchish,
+  ochirishXatosi,
+  oySozlamasi,
+  STANDART_BRAK_STAVKALARI,
+  STANDART_LAVOZIMLAR,
+  yangiOyNusxasi,
+  type Ishchi,
+  type SozlamaTarixi
+} from '@/lib/hisob';
 import { oyDavomati } from '@/lib/davomatServer';
 
 // Bu kalitlarni faqat admin o'zgartira oladi (Sozlamalar sahifasi)
@@ -74,6 +90,45 @@ async function ishlaganOchirildi(oy: string, eski: Ishchi[], yangi: Ishchi[]): P
     if (xato) return xato;
   }
   return null;
+}
+
+// Shu oy ishchilari. Ro'yxat hali tuzilmagan bo'lsa — oxirgi oydagisi (yangi oyga shundan ko'chiriladi)
+async function joriyOyXodimlari(oy: string): Promise<Ishchi[]> {
+  const kalit = KALIT.ishchilar(oy);
+  const bu = await prisma.tizimXotira.findUnique({ where: { kalit } });
+  const royxat = faolIshchilar(jsonOchish<unknown>(bu?.qiymat, []));
+  if (royxat.length > 0) return royxat;
+  const oldingilar = await prisma.tizimXotira.findMany({
+    where: { kalit: { startsWith: 'zavod_ishchilar_', lt: kalit } },
+    orderBy: { kalit: 'desc' },
+    take: 12
+  });
+  for (const r of oldingilar) {
+    const xodimlar = faolIshchilar(jsonOchish<unknown>(r.qiymat, []));
+    if (xodimlar.length > 0) return xodimlar.map(yangiOyNusxasi);
+  }
+  return [];
+}
+
+// Lavozimlar ro'yxati yoki sozlamalar tarixi saqlanishidan oldin (lib/hisob.ts lavozimlarXatosi):
+// yangi takror nom va shu oy xodimi bor lavozimni o'chirish saqlanmaydi. Tarixda — shu oy yozuvidagi lavozimlar.
+async function lavozimlarTekshiruvi(kalit: string, eskiQiymat: unknown, qiymat: unknown): Promise<string | null> {
+  const oy = toshkentSana().slice(0, 7);
+  let eski: unknown;
+  let yangi: unknown;
+  if (kalit === KALIT.lavozimlar) {
+    eski = jsonOchish<unknown>(eskiQiymat, STANDART_LAVOZIMLAR);
+    yangi = jsonOchish<unknown>(qiymat, null);
+  } else {
+    yangi = jsonOchish<SozlamaTarixi | null>(qiymat, null)?.[oy]?.lavozimlar;
+    if (!Array.isArray(yangi)) return null;
+    // Shu oy uchun shu paytgacha amal qilgan ro'yxat (tarixda bo'lmasa — lavozimlar bazasi)
+    const baza = await prisma.tizimXotira.findUnique({ where: { kalit: KALIT.lavozimlar } });
+    const joriy = { lavozimlar: jsonOchish(baza?.qiymat, STANDART_LAVOZIMLAR), operatorQoshimcha: 0, brakStavkalari: STANDART_BRAK_STAVKALARI };
+    eski = oySozlamasi(oy, joriy, jsonOchish<SozlamaTarixi>(eskiQiymat, {})).lavozimlar;
+  }
+  if (!Array.isArray(yangi)) return null;
+  return lavozimlarXatosi(eski, yangi, await joriyOyXodimlari(oy));
 }
 
 // 1. Bazadan barcha xotira ma'lumotlarini o'qish (PIN-kodlarsiz)
@@ -163,6 +218,18 @@ export async function POST(req: NextRequest) {
         if (xato) return NextResponse.json({ xato }, { status: 400 });
       }
     }
+    // Lavozimlar (Sozlamalar): takror nom va shu oy xodimi bor lavozimni o'chirish saqlanmaydi — aks holda xodim oyligi 0 bo'lib qoladi.
+    // Versiyasi eskirgan yozuv tekshirilmaydi: u baribir 409 oladi, qurilma birlashtirib qayta yuboradi (o'shanda tekshiriladi).
+    if (kalit === KALIT.lavozimlar || kalit === KALIT.sozlamaTarixi) {
+      const bazada = await prisma.tizimXotira.findUnique({ where: { kalit } });
+      const versiyaMos =
+        asos === undefined || !bazada || (asos !== null && new Date(String(asos)).getTime() === new Date(bazada.updatedAt).getTime());
+      if (versiyaMos) {
+        const xato = await lavozimlarTekshiruvi(kalit, bazada?.qiymat, qiymat);
+        if (xato) return NextResponse.json({ xato }, { status: 400 });
+      }
+    }
+
     const saqlangach = async () => {
       if (!eskiRoyxat || !oy) return;
       await avansdaIsmlarniYangilash(oy, eskiRoyxat, faolIshchilar(jsonOchish<unknown>(qiymat, []))).catch((e) =>

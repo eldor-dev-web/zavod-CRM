@@ -146,8 +146,17 @@ export function ishchiLavozimi(ishchi: Ishchi): string {
   return String(ishchi.lavozimi ?? ishchi.lavozim ?? ishchi.mutaxassislik ?? '').trim();
 }
 
+// Lavozim nomlari solishtirilganda katta-kichik harf va chetdagi bo'sh joy farq qilmaydi ("Operator " = "operator")
+const lavozimKaliti = (nom: unknown) => String(nom ?? '').trim().toLowerCase();
+
+// Operator lavozimimi (nomida "operator" so'zi bor): qo'shimcha moshina faqat operator kunlariga hisoblanadi
+export function lavozimOperatormi(nom: unknown): boolean {
+  return lavozimKaliti(nom).includes('operator');
+}
+
+// Xodim HOZIR operatormi (hozirgi lavozimi bo'yicha)
 export function operatormi(ishchi: Ishchi): boolean {
-  return ishchiLavozimi(ishchi).toLowerCase().includes('operator');
+  return lavozimOperatormi(ishchiLavozimi(ishchi));
 }
 
 export function faolIshchilar(ishchilar: unknown): Ishchi[] {
@@ -156,17 +165,87 @@ export function faolIshchilar(ishchilar: unknown): Ishchi[] {
 
 export function lavozimStavkasi(lavozimNomi: string, lavozimlar: Lavozim[]): number {
   if (!lavozimNomi || !Array.isArray(lavozimlar)) return 0;
-  const nom = lavozimNomi.trim().toLowerCase();
-  const topildi = lavozimlar.find((l) => String(l.nomi).trim().toLowerCase() === nom);
+  const nom = lavozimKaliti(lavozimNomi);
+  const topildi = lavozimlar.find((l) => lavozimKaliti(l?.nomi) === nom);
   return topildi ? son(topildi.stavka) : 0;
 }
 
+// Lavozim sozlamalarda bormi. Yo'q bo'lsa — o'sha kunlar 0 so'mdan hisoblanadi (Dashboard "Diqqat" va PDF ogohlantiradi)
+export function lavozimBormi(lavozimNomi: string, lavozimlar: Lavozim[]): boolean {
+  const nom = lavozimKaliti(lavozimNomi);
+  return nom !== '' && Array.isArray(lavozimlar) && lavozimlar.some((l) => lavozimKaliti(l?.nomi) === nom);
+}
+
+// --- OY ICHIDA LAVOZIM O'ZGARISHI ---
+// Xodim oy o'rtasida boshqa lavozimga o'tsa, o'tgan kunlari ESKI lavozim stavkasi bilan hisoblanadi.
+// Shu oy ro'yxatidagi xodim yozuvida saqlanadi: lavozimOzgarishlari: [{ kun: 15, eski: "Operator" }] —
+// 1–14-kunlar "Operator", 15-kundan boshlab hozirgi lavozimi (lavozimi). Bir necha marta o'zgarsa — kun tartibida.
+// "1-kundan" (butun oy) tanlansa yozuv saqlanmaydi. Yangi oyga ko'chirilganda o'chiriladi (yangiOyNusxasi).
+export type LavozimOzgarishi = { kun: number; eski: string };
+export type LavozimQismi = { dan: number; gacha: number; lavozim: string };
+
+export function lavozimOzgarishlari(ishchi: Ishchi | null | undefined): LavozimOzgarishi[] {
+  const royxat = ishchi?.lavozimOzgarishlari;
+  if (!Array.isArray(royxat)) return [];
+  return royxat
+    .map((o) => ({ kun: Number(o?.kun), eski: String(o?.eski ?? '').trim() }))
+    .filter((o) => Number.isInteger(o.kun) && o.kun >= 2 && o.kun <= 31 && o.eski !== '')
+    .sort((a, b) => a.kun - b.kun);
+}
+
+// Shu kuni xodim qaysi lavozimda ishlagan
+export function kunLavozimi(ishchi: Ishchi, kun: number): string {
+  const o = lavozimOzgarishlari(ishchi).find((x) => x.kun > kun);
+  return o ? o.eski : ishchiLavozimi(ishchi);
+}
+
+// Shu oyning birorta kunida operator bo'lganmi (Braklar sahifasi: oy o'rtasida boshqa lavozimga o'tgan operatorning braki ham ko'rinsin)
+export function oydaOperatorBolganmi(ishchi: Ishchi): boolean {
+  return operatormi(ishchi) || lavozimOzgarishlari(ishchi).some((o) => lavozimOperatormi(o.eski));
+}
+
+// Oy kunlari lavozim bo'yicha bo'laklarga: [{ dan: 1, gacha: 14, lavozim: "Operator" }, { dan: 15, gacha: 31, lavozim: "mexaynik" }].
+// O'zgarish bo'lmasa — bitta bo'lak (butun oy). Yonma-yon bir xil lavozim bitta bo'lakka qo'shiladi.
+export function lavozimQismlari(ishchi: Ishchi, oy: string): LavozimQismi[] {
+  const oxirgi = oyKunlariSoni(oy);
+  const qismlar: LavozimQismi[] = [];
+  const qosh = (dan: number, gacha: number, lavozim: string) => {
+    if (gacha < dan) return;
+    const oldingi = qismlar[qismlar.length - 1];
+    if (oldingi && lavozimKaliti(oldingi.lavozim) === lavozimKaliti(lavozim)) oldingi.gacha = gacha;
+    else qismlar.push({ dan, gacha, lavozim });
+  };
+  let dan = 1;
+  for (const o of lavozimOzgarishlari(ishchi)) {
+    qosh(dan, Math.min(o.kun - 1, oxirgi), o.eski);
+    dan = Math.max(dan, o.kun);
+  }
+  qosh(dan, oxirgi, ishchiLavozimi(ishchi));
+  return qismlar;
+}
+
+// Lavozimi (yoki shu oydagi eski lavozimi) sozlamalarda yo'q xodimlar — o'sha kunlari 0 so'mdan hisoblanadi
+export function lavozimiTopilmaganlar(ishchilar: unknown, lavozimlar: Lavozim[]): Ishchi[] {
+  return faolIshchilar(ishchilar).filter((x) =>
+    [ishchiLavozimi(x), ...lavozimOzgarishlari(x).map((o) => o.eski)].some((nom) => !lavozimBormi(nom, lavozimlar))
+  );
+}
+
+// Yangi oyga ko'chirish: xodim barcha ma'lumoti va o'sha ID bilan; faqat o'tgan oydagi lavozim o'zgarishlari olinmaydi
+// (yangi oy hozirgi lavozimdan boshlanadi). Qurilma (lib/mahalliyXotira.ts) ham, server (lib/oylikServer.ts) ham shundan.
+export function yangiOyNusxasi(ishchi: Ishchi): Ishchi {
+  const nusxa: Ishchi = { ...ishchi, ism: String(ishchi.ism ?? '').trim() };
+  delete nusxa.lavozimOzgarishlari;
+  return nusxa;
+}
+
 // --- DAVOMAT: ishlagan kun va qo'shimcha moshinalar ---
-export function davomatHisobi(ishchiId: Ishchi['id'], oy: string, davomat: DavomatJadvali) {
+// dan/gacha berilsa — faqat shu kunlar (lavozim bo'laklari uchun)
+export function davomatHisobi(ishchiId: Ishchi['id'], oy: string, davomat: DavomatJadvali, dan = 1, gacha = oyKunlariSoni(oy)) {
   let jamiKun = 0;
   let jamiMoshina = 0;
-  const kunlar = oyKunlariSoni(oy);
-  for (let kun = 1; kun <= kunlar; kun++) {
+  const kunlar = Math.min(gacha, oyKunlariSoni(oy));
+  for (let kun = Math.max(1, dan); kun <= kunlar; kun++) {
     const d = davomat?.[`${ishchiId}_${oy}_${kun}`];
     if (!d) continue;
     if (d === '+' || d.status === '+' || d.holat === '+') jamiKun += 1;
@@ -399,6 +478,43 @@ export function ishchilarRoyxatiXatosi(eski: unknown, yangi: unknown): string | 
   return yangiTakror ? `«${yangiTakror.ism}» — bu ism ro'yxatda bor` : null;
 }
 
+// --- LAVOZIMLAR RO'YXATINI SAQLASHDAN OLDIN (Sozlamalar sahifasi va server: app/api/xotira) ---
+//  1) yangi takror nom saqlanmaydi ("Mexanik" va "mexanik " — bitta lavozim);
+//  2) shu oy xodimi bor lavozim o'chirilmaydi — aks holda o'sha xodimning oyligi 0 so'm bo'lib qoladi.
+// ishchilar — shu oy ro'yxati. Natija: xato matni yoki null (saqlasa bo'ladi).
+export function lavozimlarXatosi(eski: unknown, yangi: unknown, ishchilar: unknown): string | null {
+  const royxat = (r: unknown): Lavozim[] => (Array.isArray(r) ? r.filter((l) => l && lavozimKaliti(l.nomi) !== '') : []);
+  const takrorlar = (r: Lavozim[]) => {
+    const sanoq = new Map<string, number>();
+    r.forEach((l) => sanoq.set(lavozimKaliti(l.nomi), (sanoq.get(lavozimKaliti(l.nomi)) ?? 0) + 1));
+    return Array.from(sanoq.entries()).filter(([, n]) => n > 1).map(([k]) => k);
+  };
+  const eskiR = royxat(eski);
+  const yangiR = royxat(yangi);
+
+  const eskiTakror = new Set(takrorlar(eskiR));
+  const yangiTakror = takrorlar(yangiR).find((k) => !eskiTakror.has(k));
+  if (yangiTakror) {
+    const nom = yangiR.find((l) => lavozimKaliti(l.nomi) === yangiTakror)?.nomi;
+    return `«${String(nom ?? '').trim()}» lavozimi ro'yxatda bor`;
+  }
+
+  const qolgan = new Set(yangiR.map((l) => lavozimKaliti(l.nomi)));
+  const xodimlar = faolIshchilar(ishchilar);
+  const ismlar = (r: Ishchi[]) =>
+    r.slice(0, 3).map((x) => String(x.ism ?? '').trim()).join(', ') + (r.length > 3 ? ` va yana ${r.length - 3} ta` : '');
+  for (const l of eskiR) {
+    const k = lavozimKaliti(l.nomi);
+    if (qolgan.has(k)) continue;
+    const nom = String(l.nomi).trim();
+    const hozir = xodimlar.filter((x) => lavozimKaliti(ishchiLavozimi(x)) === k);
+    if (hozir.length > 0) return `«${nom}» lavozimida ${hozir.length} ta xodim bor: ${ismlar(hozir)}. Avval ularni boshqa lavozimga o'tkazing.`;
+    const avval = xodimlar.filter((x) => lavozimOzgarishlari(x).some((o) => lavozimKaliti(o.eski) === k));
+    if (avval.length > 0) return `«${nom}» lavozimida bu oy ${avval.length} ta xodim ishlagan: ${ismlar(avval)}. Bu lavozimni keyingi oyda o'chiring.`;
+  }
+  return null;
+}
+
 // Bazadagi oddiy matn (Avans daftari). Qurilma uni JSON qilmasdan saqlaydi; eski yozuv JSON-matn bo'lishi ham mumkin.
 export function matnOchish(qiymat: unknown): string {
   if (typeof qiymat !== 'string') return '';
@@ -423,14 +539,28 @@ export type OylikManbalari = {
   ismlar?: string[];
 };
 
-export type OylikNatija = {
-  lavozim: string;
+// Lavozim bo'lagi hisobi (oy ichida lavozim o'zgarmagan bo'lsa — bitta bo'lak, butun oy)
+export type OylikQismi = LavozimQismi & {
   operator: boolean;
-  stavka: number;
-  jamiKun: number;
-  jamiMoshina: number;
+  stavka: number; // shu lavozimning smena stavkasi (sozlamalarda yo'q bo'lsa — 0)
+  topildi: boolean; // lavozim sozlamalarda bormi
+  kun: number; // shu bo'lakda ishlagan kuni
+  moshina: number; // shu bo'lakdagi qo'shimcha moshina (hisobga faqat operator bo'lagida kiradi)
   asosiy: number; // kun x stavka
-  qoshimcha: number; // operator: moshina x qo'shimcha narx
+  qoshimcha: number; // operator bo'lagida: moshina x qo'shimcha narx
+};
+
+export type OylikNatija = {
+  lavozim: string; // hozirgi lavozimi
+  operator: boolean; // oyning birorta kunida operator bo'lgan
+  stavka: number; // hozirgi lavozim stavkasi
+  jamiKun: number;
+  jamiMoshina: number; // davomatdagi jami qo'shimcha moshina
+  hisobMoshina: number; // shundan hisoblangani (faqat operator kunlaridagi)
+  qismlar: OylikQismi[]; // lavozim bo'laklari (bittadan ko'p bo'lsa — oy ichida lavozim o'zgargan)
+  lavozimTopilmadi: boolean; // hozirgi lavozimi yoki ishlagan kunlaridagi lavozimi sozlamalarda yo'q (o'sha kunlar 0 so'm)
+  asosiy: number; // kun x stavka (bo'laklar yig'indisi)
+  qoshimcha: number; // operator kunlari: moshina x qo'shimcha narx
   hisoblangan: number; // asosiy + qo'shimcha (ushlanmalarsiz)
   brakIgna: number;
   brakLux: number;
@@ -441,11 +571,29 @@ export type OylikNatija = {
 
 export function ishchiOyligi(ishchi: Ishchi, oy: string, m: OylikManbalari): OylikNatija {
   const lavozim = ishchiLavozimi(ishchi);
-  const operator = operatormi(ishchi);
   const stavka = lavozimStavkasi(lavozim, m.lavozimlar);
   const { jamiKun, jamiMoshina } = davomatHisobi(ishchi.id, oy, m.davomat);
-  const asosiy = jamiKun * stavka;
-  const qoshimcha = operator ? jamiMoshina * son(m.operatorQoshimcha) : 0;
+  // Har bir kun o'sha kundagi lavozim stavkasi bilan (oy o'rtasida lavozim o'zgargan bo'lsa — bo'lakma-bo'lak)
+  const qismlar: OylikQismi[] = lavozimQismlari(ishchi, oy).map((q) => {
+    const d = davomatHisobi(ishchi.id, oy, m.davomat, q.dan, q.gacha);
+    const qOperator = lavozimOperatormi(q.lavozim);
+    const qStavka = lavozimStavkasi(q.lavozim, m.lavozimlar);
+    return {
+      ...q,
+      operator: qOperator,
+      stavka: qStavka,
+      topildi: lavozimBormi(q.lavozim, m.lavozimlar),
+      kun: d.jamiKun,
+      moshina: d.jamiMoshina,
+      asosiy: d.jamiKun * qStavka,
+      qoshimcha: qOperator ? d.jamiMoshina * son(m.operatorQoshimcha) : 0
+    };
+  });
+  const operator = qismlar.some((q) => q.operator);
+  const hisobMoshina = qismlar.reduce((j, q) => j + (q.operator ? q.moshina : 0), 0);
+  const asosiy = qismlar.reduce((j, q) => j + q.asosiy, 0);
+  const qoshimcha = qismlar.reduce((j, q) => j + q.qoshimcha, 0);
+  const lavozimTopilmadi = !lavozimBormi(lavozim, m.lavozimlar) || qismlar.some((q) => q.kun > 0 && !q.topildi);
   const hisoblangan = asosiy + qoshimcha;
   const brak = brakHisobi(ishchi.id, oy, m.brakJadvali, m.brakStavkalari);
   const avans = avansYigindisi(m.eslatmalar, String(ishchi.ism ?? ''), m.ismlar);
@@ -456,6 +604,9 @@ export function ishchiOyligi(ishchi: Ishchi, oy: string, m: OylikManbalari): Oyl
     stavka,
     jamiKun,
     jamiMoshina,
+    hisobMoshina,
+    qismlar,
+    lavozimTopilmadi,
     asosiy,
     qoshimcha,
     hisoblangan,

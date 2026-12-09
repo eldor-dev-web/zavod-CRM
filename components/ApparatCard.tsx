@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { aniqSon, faolIshchilar, metrTozalash, operatormi } from '@/lib/hisob';
+import { aniqSon, faolIshchilar, kunLavozimi, lavozimOperatormi, metrTozalash } from '@/lib/hisob';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentSana } from '@/lib/sana';
 import { MOSHINA_KALIT, MOSHINA_PREFIKSI, moshinaRaqami, moshinalarSoni } from '@/lib/moshina';
@@ -156,9 +156,12 @@ export default function ApparatCard({
 
   const operatorlarniYuklash = () => {
     try {
-      const joriyYilOy = (joriySana || toshkentSana()).slice(0, 7);
-      // Yangi oy boshlanganda ham ro'yxat bo'sh qolmaydi (oldingi oydan ko'chiriladi)
-      setOperatorlarList(faolIshchilar(oyIshchilari(joriyYilOy)).filter(operatormi));
+      const sana = joriySana || toshkentSana();
+      const joriyYilOy = sana.slice(0, 7);
+      const kun = Number(sana.slice(8, 10));
+      // Yangi oy boshlanganda ham ro'yxat bo'sh qolmaydi (oldingi oydan ko'chiriladi).
+      // Shu kuni operator bo'lganlar (oy o'rtasida lavozimi o'zgargan bo'lsa — o'sha kundagi lavozimi bo'yicha)
+      setOperatorlarList(faolIshchilar(oyIshchilari(joriyYilOy)).filter((x) => lavozimOperatormi(kunLavozimi(x, kun))));
     } catch (e) {
       console.error("Operatorlarni yuklashda xatolik:", e);
     }

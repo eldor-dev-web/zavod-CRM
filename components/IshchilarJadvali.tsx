@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { aniqSon } from '@/lib/hisob';
+import { aniqSon, kunLavozimi, lavozimOperatormi, lavozimOzgarishlari, type OylikNatija } from '@/lib/hisob';
 import { Tugma, cn } from '@/components/ui';
 
 // Davomat jadvali: № va Ism chapda qotib turadi, kunlar o'ngga suriladi.
@@ -78,10 +78,15 @@ export default function IshchilarJadvali({
 
           <tbody className="text-sm">
             {faolIshchilar.map((ishchi: any, index: number) => {
-              const oylik = oylikniHisoblash(ishchi);
-              const { jamiKun, jamiMoshina } = oylik;
-              const isOperator = oylik.operator;
+              const oylik: OylikNatija = oylikniHisoblash(ishchi);
+              const { jamiKun, hisobMoshina } = oylik;
               const jamiOylik = oylik.hisoblangan;
+              // Oy ichida lavozim o'zgargan bo'lsa: ism ostida "mexaynik" / "15-kundan · avval: Operator",
+              // o'zgargan kun oldidan sariq chiziq. Qator bitta qoladi.
+              const ozgarishlar = lavozimOzgarishlari(ishchi);
+              const oxirgiOzgarish = ozgarishlar[ozgarishlar.length - 1];
+              const ozgarishKunlari = new Map(oylik.qismlar.slice(1).map((q) => [q.dan, q.lavozim]));
+              const lavozimTarixi = oylik.qismlar.map((q) => `${q.dan}–${q.gacha}: ${q.lavozim || '—'}`).join(' · ');
 
               return (
                 <tr key={ishchi.id} className="group border-b border-chiziq last:border-b-0 bg-sirt hover:bg-sirt-2/60 transition-colors">
@@ -93,12 +98,29 @@ export default function IshchilarJadvali({
                     onClick={() => xodimniTahrirlash(ishchi)}
                     title={yopiq ? undefined : 'Tahrirlash uchun bosing'}
                     className={cn(
-                      'px-2 md:px-3 py-1.5 border-r border-chiziq-2 bg-sirt group-hover:bg-sirt-2 sticky left-8 md:left-11 z-10 transition-colors w-28 min-w-28 max-w-28 md:w-48 md:min-w-48 md:max-w-48',
+                      'px-2 md:px-3',
+                      oxirgiOzgarish ? 'py-1' : 'py-1.5',
+                      'border-r border-chiziq-2 bg-sirt group-hover:bg-sirt-2 sticky left-8 md:left-11 z-10 transition-colors w-28 min-w-28 max-w-28 md:w-48 md:min-w-48 md:max-w-48',
                       !yopiq && 'cursor-pointer'
                     )}
                   >
-                    <div className="font-semibold text-matn truncate group-hover:text-asosiy transition-colors">{ishchi.ism}</div>
-                    <div className="text-[11px] md:text-xs text-matn-3 truncate">{ishchi.lavozimi || 'Lavozim tanlanmagan'}</div>
+                    <div className={cn('font-semibold text-matn truncate group-hover:text-asosiy transition-colors', oxirgiOzgarish && 'leading-tight')}>{ishchi.ism}</div>
+                    {oxirgiOzgarish ? (
+                      <div title={lavozimTarixi} className="leading-tight">
+                        <div className={cn('text-[11px] truncate', oylik.lavozimTopilmadi ? 'text-xato' : 'text-matn-2')}>{ishchi.lavozimi}</div>
+                        {/* Telefonda ustun tor: kun oldinda turadi, lavozim nomi uzun bo'lsa ham "15-kundan" ko'rinadi */}
+                        <div className="text-[10px] text-matn-3 truncate">
+                          {oxirgiOzgarish.kun}-kundan · avval: {oxirgiOzgarish.eski}
+                        </div>
+                      </div>
+                    ) : (
+                      <div
+                        title={oylik.lavozimTopilmadi && ishchi.lavozimi ? "Bu lavozim sozlamalarda yo'q — oyligi 0 hisoblanadi" : undefined}
+                        className={cn('text-[11px] md:text-xs truncate', oylik.lavozimTopilmadi ? 'text-xato' : 'text-matn-3')}
+                      >
+                        {ishchi.lavozimi || 'Lavozim tanlanmagan'}
+                      </div>
+                    )}
                   </td>
 
                   {kunlarMassivi.map((kun: number) => {
@@ -106,6 +128,9 @@ export default function IshchilarJadvali({
                     const data = davomat[kalit] || { status: '', moshina: '' };
                     const isActive = fokusKun === kun;
                     const isPlus = data.status === '+';
+                    // Qo'shimcha moshina katagi faqat operator bo'lgan kunlarda (oy ichida lavozim o'zgargan bo'lsa ham)
+                    const isOperator = lavozimOperatormi(kunLavozimi(ishchi, kun));
+                    const yangiLavozim = ozgarishKunlari.get(kun);
 
                     const statusClass = isPlus
                       ? 'bg-yaxshi-och text-yaxshi font-bold'
@@ -125,7 +150,11 @@ export default function IshchilarJadvali({
                     };
 
                     return (
-                      <td key={kun} className={cn('p-0 text-center align-middle w-10 border-r border-chiziq', isActive && ochiqUstun)}>
+                      <td
+                        key={kun}
+                        title={yangiLavozim !== undefined ? `${kun}-kundan: ${yangiLavozim || '—'}` : undefined}
+                        className={cn('p-0 text-center align-middle w-10 border-r border-chiziq', yangiLavozim !== undefined && 'border-l-2 border-l-diqqat', isActive && ochiqUstun)}
+                      >
                         {isOperator ? (
                           <div className="flex flex-col h-[52px]">
                             <div
@@ -185,9 +214,7 @@ export default function IshchilarJadvali({
                       ) : (
                         <span className="text-matn-3">—</span>
                       )}
-                      {isOperator && jamiMoshina > 0 && (
-                        <span className="mt-0.5 text-xs text-matn-2 tabular-nums">+{jamiMoshina} ta</span>
-                      )}
+                      {hisobMoshina > 0 && <span className="mt-0.5 text-xs text-matn-2 tabular-nums">+{hisobMoshina} ta</span>}
                     </div>
                   </td>
 

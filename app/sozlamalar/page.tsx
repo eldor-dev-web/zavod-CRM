@@ -1,13 +1,13 @@
 'use client';
 import React, { useState, useEffect } from 'react';
-import { KALIT, metrTozalash, son, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, tarixniYangilash, type OySozlamasi } from '@/lib/hisob';
-import { oqish } from '@/lib/mahalliyXotira';
+import { KALIT, lavozimBormi, lavozimlarXatosi, metrTozalash, son, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, tarixniYangilash, type OySozlamasi } from '@/lib/hisob';
+import { oqish, oyIshchilari } from '@/lib/mahalliyXotira';
 import { oldingiOy, toshkentOy } from '@/lib/sana';
 import { MOSHINA_KALIT, moshinalarSoni } from '@/lib/moshina';
 import PinKodlar from '@/components/PinKodlar';
 import BoshliqTelegram from '@/components/BoshliqTelegram';
 import ZaxiraHolati from '@/components/ZaxiraHolati';
-import { SahifaSarlavhasi, Oyna, Maydon, Tugma, Ikonka, xabarBer, tasdiqla } from '@/components/ui';
+import { SahifaSarlavhasi, Oyna, Maydon, Tugma, Ikonka, tasdiqla } from '@/components/ui';
 import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 
 // Bo'lim: kichik sarlavha + guruh (qatorlar)
@@ -192,19 +192,23 @@ export default function SozlamalarSahifasi() {
     const stavka = Number(yangiStavka.replace(/\D/g, ''));
     if (!nomi) return setLavozimXato('Lavozim nomini yozing');
     if (!stavka) return setLavozimXato('Smena stavkasini yozing');
-    if (nomi.toLowerCase() === 'operator') {
-      xabarBer("'Operator' lavozimi tizimda bor — uni qayta qo'shib bo'lmaydi", 'xato');
-      setYangiLavozimNomi('');
-      return;
-    }
+    // Takror nom qo'shilmaydi: "Mexanik" va "mexanik" — bitta lavozim (oylik nomi bo'yicha hisoblanadi). Server ham tekshiradi.
+    if (lavozimBormi(nomi, lavozimlar)) return setLavozimXato(`«${nomi}» lavozimi ro'yxatda bor`);
     lavozimniSaqlash([...lavozimlar, { id: Date.now(), nomi, stavka }]);
     setLavozimOynasi(false);
   };
 
   const lavozimniOchirish = async (id: number, nomi: string) => {
+    // Shu oy xodimi bor lavozim o'chirilmaydi — aks holda o'sha xodimning oyligi 0 bo'lib qoladi. Server ham tekshiradi.
+    const yangi = lavozimlar.filter((l) => l.id !== id);
+    const xato = lavozimlarXatosi(lavozimlar, yangi, oyIshchilari(toshkentOy()));
+    if (xato) {
+      await tasdiqla({ sarlavha: "O'chirib bo'lmaydi", matn: xato, tasdiqMatni: 'Tushunarli', ikonka: 'ogohlantirish', bittaTugma: true });
+      return;
+    }
     const ha = await tasdiqla({ sarlavha: `"${nomi}" lavozimini o'chirasizmi?`, tasdiqMatni: "O'chirish", xavfli: true });
     if (!ha) return;
-    lavozimniSaqlash(lavozimlar.filter((l) => l.id !== id));
+    lavozimniSaqlash(yangi);
   };
 
   // Me'yor metrda, kasr bilan (0.5) — nuqta o'chirilmaydi
