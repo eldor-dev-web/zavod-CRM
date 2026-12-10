@@ -24,6 +24,7 @@ import { r2Bormi, r2Olish, r2Sozlamasi, r2Yuklash } from '@/lib/r2';
 import { BAND_MUDDATI_MS, botTokeni } from '@/lib/hisobot';
 import { boshliqniOqish, boshliqUlanganmi, oyToliqNomi } from '@/lib/oylikQaydnoma';
 import { oldingiOy, sanagaKunQoshish, toshkentVaqtMatni } from '@/lib/sana';
+import { URINISH_PREFIKSI } from '@/lib/kirishCheklovi';
 
 // Faqat server uchun (/api/xotira bu kalitlarni qurilmalarga bermaydi va yozdirmaydi; zaxira fayliga ham kirmaydi)
 export const ZAXIRA_PREFIKSI = 'zavod_zaxira_';
@@ -100,7 +101,8 @@ export async function zaxiraFayli(sana: string): Promise<{ tana: Uint8Array; son
       prisma.smena.findMany(),
       prisma.moshina.findMany(),
       prisma.rulon.findMany(),
-      prisma.tizimXotira.findMany({ where: { NOT: { kalit: { startsWith: ZAXIRA_PREFIKSI } } } })
+      // Kirish urinishlari hisobi (5 daqiqalik, vaqtinchalik) zaxiraga kirmaydi
+      prisma.tizimXotira.findMany({ where: { AND: [{ NOT: { kalit: { startsWith: ZAXIRA_PREFIKSI } } }, { NOT: { kalit: { startsWith: URINISH_PREFIKSI } } }] } })
     ],
     { isolationLevel: Prisma.TransactionIsolationLevel.RepeatableRead }
   );

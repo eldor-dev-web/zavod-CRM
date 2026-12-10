@@ -23,6 +23,7 @@ import {
 } from '@/lib/hisob';
 import { oyDavomati } from '@/lib/davomatServer';
 import { boshliqniOqish } from '@/lib/oylikQaydnoma';
+import { URINISH_PREFIKSI } from '@/lib/kirishCheklovi';
 
 // Bu kalitlarni faqat admin o'zgartira oladi (Sozlamalar sahifasi)
 const FAQAT_ADMIN_KALITLAR = [
@@ -155,6 +156,8 @@ export async function GET(req: NextRequest) {
           { NOT: { kalit: { startsWith: 'zavod_oylik_' } } },
           // Zaxira holati — faqat server uchun (lib/zaxira.ts)
           { NOT: { kalit: { startsWith: 'zavod_zaxira_' } } },
+          // Kirish urinishlari hisobi — faqat server uchun (lib/kirishCheklovi.ts)
+          { NOT: { kalit: { startsWith: URINISH_PREFIKSI } } },
           // Davomat oyma-oy /api/davomat?oy= orqali olinadi; eski umumiy yozuv — faqat zaxira
           { NOT: { kalit: { startsWith: 'zavod_davomat_' } } },
           { NOT: { kalit: 'zavod_xodim_davomati' } },
@@ -194,7 +197,7 @@ export async function POST(req: NextRequest) {
     if (oy && oyYopilganmi(oy, toshkentSana())) {
       return NextResponse.json({ xato: 'Oy yopilgan — o\'zgartirib bo\'lmaydi' }, { status: 403 });
     }
-    if (kalit === 'zavod_bot_sorovlar' || kalit === 'zavod_joriy_smena' || kalit === 'zavod_rad_etilganlar' || kalit.startsWith('zavod_hisobot_') || kalit.startsWith('zavod_oylik_') || kalit.startsWith('zavod_zaxira_')) {
+    if (kalit === 'zavod_bot_sorovlar' || kalit === 'zavod_joriy_smena' || kalit === 'zavod_rad_etilganlar' || kalit.startsWith('zavod_hisobot_') || kalit.startsWith('zavod_oylik_') || kalit.startsWith('zavod_zaxira_') || kalit.startsWith(URINISH_PREFIKSI)) {
       return NextResponse.json({ ok: true, eslatma: 'Bot ma\'lumoti' }, { status: 200 });
     }
     if (kalit === PIN_KALITI) {

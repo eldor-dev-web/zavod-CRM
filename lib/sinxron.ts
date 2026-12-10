@@ -126,11 +126,17 @@ function holatniTarqatish() {
 // --- So'rov yuborish ---
 type Natija = 'ok' | 'xato' | 'rad';
 
+// Kirish bekor (muddati tugagan yoki PIN almashtirilgan): kirish sahifasiga.
+// Avval cookie ham o'chiriladi — PIN almashtirilganda tokenning imzosi hali to'g'ri, aks holda kirish sahifasi
+// uni "kirgan" deb bosh sahifaga qaytarib yuborardi.
+let chiqilmoqda = false;
 function sessiyaTugadi() {
-  if (window.location.pathname !== '/login') {
-    localStorage.removeItem('zavod_foydalanuvchi');
-    window.location.assign('/login');
-  }
+  if (window.location.pathname === '/login' || chiqilmoqda) return;
+  chiqilmoqda = true;
+  localStorage.removeItem('zavod_foydalanuvchi');
+  fetch('/api/auth/logout', { method: 'POST' })
+    .catch(() => {})
+    .finally(() => window.location.assign('/login'));
 }
 
 async function postQilish(url: string, malumot: unknown): Promise<Natija> {

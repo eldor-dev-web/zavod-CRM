@@ -23,6 +23,15 @@ export const BOSH_SAHIFA: Record<Rol, string> = {
 export const SESSIYA_COOKIE = 'zavod_sessiya';
 export const SESSIYA_MUDDATI_SONIYA = 60 * 60 * 24;
 
+// Sessiya cookie'si qanday qo'yiladi (kirish va PIN almashtirilganda — bir xil)
+export const SESSIYA_COOKIE_SOZLAMASI = {
+  httpOnly: true,
+  sameSite: 'lax' as const,
+  secure: process.env.NODE_ENV === 'production',
+  path: '/',
+  maxAge: SESSIYA_MUDDATI_SONIYA
+};
+
 const kodlovchi = new TextEncoder();
 
 function base64url(baytlar: Uint8Array): string {
@@ -79,31 +88,44 @@ function teng(a: string, b: string) {
   return farq === 0;
 }
 
-// Yangi sessiya tokenini yaratish: "<ma'lumot>.<imzo>"
-export async function sessiyaYaratish(rol: Rol): Promise<string> {
+// Yangi sessiya tokenini yaratish: "<ma'lumot>.<imzo>".
+// versiya — kirish paytidagi shu rol PIN versiyasi (lib/pinlar.ts): PIN almashtirilsa, token eskiradi.
+export async function sessiyaYaratish(rol: Rol, versiya = 0): Promise<string> {
   const malumot = base64url(
-    kodlovchi.encode(JSON.stringify({ rol, exp: Date.now() + SESSIYA_MUDDATI_SONIYA * 1000 }))
+    kodlovchi.encode(JSON.stringify({ rol, exp: Date.now() + SESSIYA_MUDDATI_SONIYA * 1000, v: versiya }))
   );
   return `${malumot}.${await imzolash(malumot)}`;
 }
 
-// Tokenni tekshirish. To'g'ri bo'lsa rolni, aks holda null qaytaradi.
-export async function sessiyaniTekshirish(token?: string | null): Promise<Rol | null> {
+// Token ichidagi rol va PIN versiyasi (imzo va muddat tekshirilgan). Versiyasiz eski token — 0.
+async function tokenOchish(token?: string | null): Promise<{ rol: Rol; v: number } | null> {
   if (!token) return null;
   const [malumot, imzo] = token.split('.');
   if (!malumot || !imzo) return null;
 
   try {
     if (!teng(await imzolash(malumot), imzo)) return null;
-    const { rol, exp } = JSON.parse(base64urlDekod(malumot));
+    const { rol, exp, v } = JSON.parse(base64urlDekod(malumot));
     if (typeof exp !== 'number' || exp < Date.now()) return null;
-    return ROLLAR.includes(rol) ? rol : null;
+    if (!ROLLAR.includes(rol)) return null;
+    return { rol, v: Number.isInteger(v) ? v : 0 };
   } catch {
     return null;
   }
 }
 
-// So'rovdagi cookie'dan rolni aniqlash (API route'lar uchun)
-export function sorovRoli(req: { cookies: { get(nom: string): { value: string } | undefined } }) {
-  return sessiyaniTekshirish(req.cookies.get(SESSIYA_COOKIE)?.value);
+// Tokenni tekshirish (proxy: har so'rov oldidan, bazaga murojaat qilmasdan). To'g'ri bo'lsa rolni, aks holda null.
+export async function sessiyaniTekshirish(token?: string | null): Promise<Rol | null> {
+  return (await tokenOchish(token))?.rol ?? null;
+}
+
+// So'rovdagi cookie'dan rolni aniqlash (API route'lar uchun).
+// PIN almashtirilgan bo'lsa (tokendagi versiya eskirgan) — kirish bekor: null, qurilma kirish sahifasiga qaytadi.
+export async function sorovRoli(req: { cookies: { get(nom: string): { value: string } | undefined } }): Promise<Rol | null> {
+  const t = await tokenOchish(req.cookies.get(SESSIYA_COOKIE)?.value);
+  if (!t) return null;
+  // Bazaga murojaat qiluvchi qism alohida faylda — proxy uni yuklamaydi
+  const { pinVersiyalari } = await import('@/lib/pinlar');
+  const versiya = await pinVersiyalari();
+  return versiya && t.v !== versiya[t.rol] ? null : t.rol;
 }

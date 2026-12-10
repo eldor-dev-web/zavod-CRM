@@ -1,12 +1,18 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { pinlarniOlish, pinlarniSaqlash, pinTogriMi } from '@/lib/pinlar';
-import { sorovRoli } from '@/lib/sessiya';
+import { SESSIYA_COOKIE, SESSIYA_COOKIE_SOZLAMASI, sessiyaYaratish, sorovRoli } from '@/lib/sessiya';
 
 // PIN-kodlarni faqat admin ko'radi va o'zgartiradi
 
 export async function GET(req: NextRequest) {
   if ((await sorovRoli(req)) !== 'admin') return NextResponse.json({ xato: 'Ruxsat yo\'q' }, { status: 403 });
-  return NextResponse.json(await pinlarniOlish());
+  // Baza o'qilmasa — xato (standart PIN'lar ko'rsatilmaydi: ular haqiqiy PIN emas)
+  try {
+    return NextResponse.json(await pinlarniOlish());
+  } catch (err) {
+    console.error('PIN-kodlarni o\'qib bo\'lmadi:', err);
+    return NextResponse.json({ xato: 'PIN-kodlarni bazadan o\'qib bo\'lmadi — birozdan keyin qayta urinib ko\'ring' }, { status: 503 });
+  }
 }
 
 export async function POST(req: NextRequest) {
@@ -28,8 +34,12 @@ export async function POST(req: NextRequest) {
   }
 
   try {
-    await pinlarniSaqlash({ admin, master, kontrolchi, mexanik });
-    return NextResponse.json({ ok: true });
+    // PIN'i o'zgargan rollarning eski kirishlari bekor bo'ladi; PIN'ni almashtirgan adminning o'zi chiqib ketmaydi —
+    // uning kirishi yangi versiya bilan yangilanadi
+    const versiya = await pinlarniSaqlash({ admin, master, kontrolchi, mexanik });
+    const javob = NextResponse.json({ ok: true });
+    javob.cookies.set(SESSIYA_COOKIE, await sessiyaYaratish('admin', versiya.admin), SESSIYA_COOKIE_SOZLAMASI);
+    return javob;
   } catch (err) {
     console.error('PIN saqlash xatosi:', err);
     return NextResponse.json({ xato: 'Bazaga saqlab bo\'lmadi. Baza ulanishini tekshiring.' }, { status: 500 });
