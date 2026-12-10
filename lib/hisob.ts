@@ -487,9 +487,10 @@ export function avansdaIsmniAlmashtirish(eslatmalar: string, eskiIsm: string, ya
 }
 
 // --- SERVER: Ishchilar ro'yxatini saqlashdan oldin (app/api/xotira) ---
-// Ro'yxatga YANGI takror ism yoki boshqa xodimda bor telefon raqami qo'shilgan bo'lsa — xato matni, aks holda null.
+// Ro'yxatga YANGI takror ism, boshqa xodimda bor telefon raqami yoki admin raqami qo'shilgan bo'lsa — xato matni, aks holda null.
 // Telefon: faqat yangi qo'shilgan yoki raqami o'zgargan xodim tekshiriladi (bazadagi eski takrorlar boshqa o'zgarishni to'xtatmaydi).
-export function ishchilarRoyxatiXatosi(eski: unknown, yangi: unknown): string | null {
+// adminTelefoni — Sozlamalardagi admin raqami (9 ta raqam): bot bu raqamni admin deb taniydi, xodimga yozilmaydi.
+export function ishchilarRoyxatiXatosi(eski: unknown, yangi: unknown, adminTelefoni = ''): string | null {
   const avvalgi = new Set(takrorIsmlar(eski).map((t) => ismKaliti(t.ism)));
   const yangiTakror = takrorIsmlar(yangi).find((t) => !avvalgi.has(ismKaliti(t.ism)));
   if (yangiTakror) return `«${yangiTakror.ism}» — bu ism ro'yxatda bor`;
@@ -499,6 +500,7 @@ export function ishchilarRoyxatiXatosi(eski: unknown, yangi: unknown): string | 
   for (const x of xodimlar) {
     const k = telefonKaliti(x.telefon);
     if (!k || eskiTelefon.get(String(x.id)) === k) continue;
+    if (k === adminTelefoni) return `«${String(x.ism ?? '').trim()}» — bu raqam admin raqami, xodimga yozib bo'lmaydi`;
     const boshqa = xodimlar.find((y) => String(y.id) !== String(x.id) && telefonKaliti(y.telefon) === k);
     if (boshqa) return `«${String(x.ism ?? '').trim()}» — bu raqam «${String(boshqa.ism ?? '').trim()}»da bor`;
   }

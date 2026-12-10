@@ -22,6 +22,7 @@ import {
   type SozlamaTarixi
 } from '@/lib/hisob';
 import { oyDavomati } from '@/lib/davomatServer';
+import { boshliqniOqish } from '@/lib/oylikQaydnoma';
 
 // Bu kalitlarni faqat admin o'zgartira oladi (Sozlamalar sahifasi)
 const FAQAT_ADMIN_KALITLAR = [
@@ -204,7 +205,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Ishchilar ro'yxati (avans qatori xodimga ism orqali bog'langan):
-    //  1) yangi takror ism va boshqa xodimda bor telefon raqami saqlanmaydi (bot boshqa odamning oyligini ko'rsatmasin);
+    //  1) yangi takror ism, boshqa xodimda bor telefon raqami va admin raqami saqlanmaydi (bot boshqa odamning oyligini ko'rsatmasin);
     //  2) shu oyda davomati bor xodim ro'yxatdan olib tashlanmaydi (ishlagan kunlari oylik hisobotidan tushib qolmasin);
     //  3) ism o'zgargan bo'lsa — saqlangandan keyin shu oy Avans daftaridagi qatorlar ham yangi ismga o'tadi.
     // Ro'yxat bazada hali yo'q bo'lsa (yangi oyga ko'chirish) — tekshirilmaydi.
@@ -214,7 +215,8 @@ export async function POST(req: NextRequest) {
       if (bazada) {
         eskiRoyxat = faolIshchilar(jsonOchish<unknown>(bazada.qiymat, []));
         const yangiRoyxat = faolIshchilar(jsonOchish<unknown>(qiymat, []));
-        const xato = ishchilarRoyxatiXatosi(eskiRoyxat, yangiRoyxat) ?? (await ishlaganOchirildi(oy, eskiRoyxat, yangiRoyxat));
+        const adminTelefoni = (await boshliqniOqish()).telefon;
+        const xato = ishchilarRoyxatiXatosi(eskiRoyxat, yangiRoyxat, adminTelefoni) ?? (await ishlaganOchirildi(oy, eskiRoyxat, yangiRoyxat));
         if (xato) return NextResponse.json({ xato }, { status: 400 });
       }
     }

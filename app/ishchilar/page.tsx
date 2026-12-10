@@ -3,7 +3,7 @@ import React, { useState, useEffect } from 'react';
 import IshchilarJadvali from '@/components/IshchilarJadvali';
 import XodimModal from '@/components/XodimModal';
 import { aniqSon, ishchiOyligi, ochirishXatosi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type LavozimOzgarishi, type SozlamaTarixi } from '@/lib/hisob';
-import { oqish } from '@/lib/mahalliyXotira';
+import { joriyRol, oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy, toshkentSana } from '@/lib/sana';
 import { oyYopilganmi } from '@/lib/oyQulfi';
@@ -19,6 +19,8 @@ export default function IshchilarSahifasi() {
   const [davomat, setDavomat] = useState<Record<string, any>>({});
   const [operatorQoshimchaPuli, setOperatorQoshimchaPuli] = useState<number>(STANDART_OPERATOR_QOSHIMCHA);
   const [sozlamaTarixi, setSozlamaTarixi] = useState<SozlamaTarixi>({});
+  // Admin raqami: xodimga yozib bo'lmaydi. Uni faqat admin ko'radi; master kirganda server tekshiradi.
+  const [adminTelefoni, setAdminTelefoni] = useState('');
 
   const [modalOchiq, setModalOchiq] = useState(false);
   const [tanlanganXodim, setTanlanganXodim] = useState<any | null>(null);
@@ -34,6 +36,12 @@ export default function IshchilarSahifasi() {
     setBugun(toshkentSana());
 
     setSozlamaTarixi(oqish(KALIT.sozlamaTarixi, {}));
+    if (joriyRol() === 'admin') {
+      fetch('/api/oylik', { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => typeof d?.telefon === 'string' && setAdminTelefoni(d.telefon))
+        .catch(() => {});
+    }
     const saqlanganQoshimcha = localStorage.getItem('zavod_operator_qoshimcha');
     if (saqlanganQoshimcha !== null) setOperatorQoshimchaPuli(Number(saqlanganQoshimcha));
 
@@ -244,6 +252,7 @@ export default function IshchilarSahifasi() {
         oy={tanlanganOy}
         davomat={davomat}
         bugun={bugun}
+        adminTelefoni={adminTelefoni}
       />
     </div>
   );

@@ -30,6 +30,8 @@ interface XodimModalProps {
   oy?: string;
   davomat?: DavomatJadvali;
   bugun?: string;
+  // Admin raqami (9 ta raqam; faqat admin kirganda ma'lum) — xodimga yozib bo'lmaydi
+  adminTelefoni?: string;
 }
 
 // Lavozimning ro'yxatdagi aniq nomi (katta-kichik harf farq qilsa ham tanlovda tanlangan bo'lib tursin)
@@ -39,7 +41,7 @@ function royxatdagiNomi(nom: string, lavozimlar: Lavozim[]): string {
 }
 
 // Xodim qo'shish / tahrirlash oynasi (telefonda pastdan chiqadi)
-export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBazasi, saqlash, ochirish, ishchilar = [], oy = '', davomat = {}, bugun = '' }: XodimModalProps) {
+export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBazasi, saqlash, ochirish, ishchilar = [], oy = '', davomat = {}, bugun = '', adminTelefoni = '' }: XodimModalProps) {
   const [ism, setIsm] = useState('');
   const [lavozimi, setLavozimi] = useState('');
   const [telefon, setTelefon] = useState('');
@@ -128,13 +130,18 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
     : -1;
   const takrorXabari = takrorQator >= 0 ? `«${ism.trim()}» — bu ism ro'yxatda bor (${takrorQator + 1}-qator)` : '';
 
-  // Bir xil telefon saqlanmaydi: bot xodimni raqami bo'yicha topadi va boshqa odamning oyligini ko'rsatib qo'yadi.
+  // Bir xil telefon va admin raqami saqlanmaydi: bot xodimni raqami bo'yicha topadi va boshqa odamning oyligini ko'rsatib qo'yadi.
   // Raqamlar oxirgi 9 ta raqam bo'yicha solishtiriladi ("+998 90 111 11 11" = "901111111"). Server ham tekshiradi.
   const telefonKalit = telefonKaliti(telefon);
   const telefonEgasi = telefonKalit
     ? faolIshchilar(ishchilar).find((x) => x.id !== tanlanganXodim?.id && telefonKaliti(x.telefon) === telefonKalit)
     : undefined;
-  const telefonXabari = telefonEgasi ? `Bu raqam «${String(telefonEgasi.ism ?? '').trim()}»da bor` : '';
+  const telefonXabari =
+    telefonKalit && telefonKalit === adminTelefoni
+      ? "Bu raqam admin raqami — xodimga yozib bo'lmaydi"
+      : telefonEgasi
+        ? `Bu raqam «${String(telefonEgasi.ism ?? '').trim()}»da bor`
+        : '';
 
   const formaniSaqlash = (e: React.FormEvent) => {
     e.preventDefault();
