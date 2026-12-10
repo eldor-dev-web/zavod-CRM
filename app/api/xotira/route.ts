@@ -204,7 +204,7 @@ export async function POST(req: NextRequest) {
     }
 
     // Ishchilar ro'yxati (avans qatori xodimga ism orqali bog'langan):
-    //  1) yangi takror ism saqlanmaydi;
+    //  1) yangi takror ism va boshqa xodimda bor telefon raqami saqlanmaydi (bot boshqa odamning oyligini ko'rsatmasin);
     //  2) shu oyda davomati bor xodim ro'yxatdan olib tashlanmaydi (ishlagan kunlari oylik hisobotidan tushib qolmasin);
     //  3) ism o'zgargan bo'lsa — saqlangandan keyin shu oy Avans daftaridagi qatorlar ham yangi ismga o'tadi.
     // Ro'yxat bazada hali yo'q bo'lsa (yangi oyga ko'chirish) — tekshirilmaydi.

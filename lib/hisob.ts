@@ -320,6 +320,22 @@ export function takrorIsmlar(ishchilar: unknown): { ism: string; soni: number }[
   return Array.from(sanoq.values()).filter((t) => t.soni > 1);
 }
 
+// --- TELEFON ---
+// Bot xodimni raqamning oxirgi 9 ta raqami bo'yicha topadi: "+998 90 111 11 11" = "998901111111" = "901111111".
+// Shuning uchun ikki xodimda bir xil raqam bo'lsa, bot ikkalasiga ham birinchisining oyligini ko'rsatadi — bunga yo'l qo'yilmaydi.
+
+// Telefonning "+998" dan keyingi raqamlari (ko'pi bilan 9 ta). Yolg'iz "+998" — bo'sh.
+export function telefonRaqamlari(tel: unknown): string {
+  const r = String(tel ?? '').replace(/^\s*\+?998(?=\D|$)/, '').replace(/\D/g, '');
+  return r.length > 9 ? r.slice(-9) : r;
+}
+
+// Solishtirish kaliti: to'liq 9 ta raqam. Chala yoki bo'sh bo'lsa — '' (hech kimga mos kelmaydi).
+export function telefonKaliti(tel: unknown): string {
+  const r = telefonRaqamlari(tel);
+  return r.length === 9 ? r : '';
+}
+
 // Ism qatorda ALOHIDA so'z sifatida bormi ("Ali" "Alisher" ichida topilmaydi)
 export function ismQatordaBormi(qator: string, ism: string): boolean {
   const toza = ism.trim();
@@ -471,11 +487,22 @@ export function avansdaIsmniAlmashtirish(eslatmalar: string, eskiIsm: string, ya
 }
 
 // --- SERVER: Ishchilar ro'yxatini saqlashdan oldin (app/api/xotira) ---
-// Ro'yxatga YANGI takror ism qo'shilgan bo'lsa — xato matni, aks holda null.
+// Ro'yxatga YANGI takror ism yoki boshqa xodimda bor telefon raqami qo'shilgan bo'lsa — xato matni, aks holda null.
+// Telefon: faqat yangi qo'shilgan yoki raqami o'zgargan xodim tekshiriladi (bazadagi eski takrorlar boshqa o'zgarishni to'xtatmaydi).
 export function ishchilarRoyxatiXatosi(eski: unknown, yangi: unknown): string | null {
   const avvalgi = new Set(takrorIsmlar(eski).map((t) => ismKaliti(t.ism)));
   const yangiTakror = takrorIsmlar(yangi).find((t) => !avvalgi.has(ismKaliti(t.ism)));
-  return yangiTakror ? `«${yangiTakror.ism}» — bu ism ro'yxatda bor` : null;
+  if (yangiTakror) return `«${yangiTakror.ism}» — bu ism ro'yxatda bor`;
+
+  const xodimlar = faolIshchilar(yangi);
+  const eskiTelefon = new Map(faolIshchilar(eski).map((x) => [String(x.id), telefonKaliti(x.telefon)]));
+  for (const x of xodimlar) {
+    const k = telefonKaliti(x.telefon);
+    if (!k || eskiTelefon.get(String(x.id)) === k) continue;
+    const boshqa = xodimlar.find((y) => String(y.id) !== String(x.id) && telefonKaliti(y.telefon) === k);
+    if (boshqa) return `«${String(x.ism ?? '').trim()}» — bu raqam «${String(boshqa.ism ?? '').trim()}»da bor`;
+  }
+  return null;
 }
 
 // --- LAVOZIMLAR RO'YXATINI SAQLASHDAN OLDIN (Sozlamalar sahifasi va server: app/api/xotira) ---

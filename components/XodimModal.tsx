@@ -9,6 +9,8 @@ import {
   lavozimOzgarishlari,
   lavozimQismlari,
   oyKunlariSoni,
+  telefonKaliti,
+  telefonRaqamlari,
   type DavomatJadvali,
   type Ishchi,
   type Lavozim,
@@ -41,7 +43,7 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
   const [ism, setIsm] = useState('');
   const [lavozimi, setLavozimi] = useState('');
   const [telefon, setTelefon] = useState('');
-  const [xatolik, setXatolik] = useState<{ ism?: string; lavozimi?: string; kundan?: string }>({});
+  const [xatolik, setXatolik] = useState<{ ism?: string; lavozimi?: string; kundan?: string; telefon?: string }>({});
   // Tahrir boshlangandagi lavozim va shu oydagi lavozim o'zgarishlari ("Oxirgi o'zgarishni bekor qilish" ularni o'zgartiradi)
   const [asosLavozim, setAsosLavozim] = useState('');
   const [ozgarishlar, setOzgarishlar] = useState<LavozimOzgarishi[]>([]);
@@ -126,6 +128,14 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
     : -1;
   const takrorXabari = takrorQator >= 0 ? `«${ism.trim()}» — bu ism ro'yxatda bor (${takrorQator + 1}-qator)` : '';
 
+  // Bir xil telefon saqlanmaydi: bot xodimni raqami bo'yicha topadi va boshqa odamning oyligini ko'rsatib qo'yadi.
+  // Raqamlar oxirgi 9 ta raqam bo'yicha solishtiriladi ("+998 90 111 11 11" = "901111111"). Server ham tekshiradi.
+  const telefonKalit = telefonKaliti(telefon);
+  const telefonEgasi = telefonKalit
+    ? faolIshchilar(ishchilar).find((x) => x.id !== tanlanganXodim?.id && telefonKaliti(x.telefon) === telefonKalit)
+    : undefined;
+  const telefonXabari = telefonEgasi ? `Bu raqam «${String(telefonEgasi.ism ?? '').trim()}»da bor` : '';
+
   const formaniSaqlash = (e: React.FormEvent) => {
     e.preventDefault();
     if (!ism.trim()) {
@@ -137,6 +147,13 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
       setXatolik({ lavozimi: 'Lavozimni tanlang' });
       return;
     }
+    // Bo'sh telefon tekshirilmaydi; chala bo'lsa (9 tadan kam raqam) saqlanmaydi
+    const telefonUzunligi = telefonRaqamlari(telefon).length;
+    if (telefonUzunligi > 0 && telefonUzunligi < 9) {
+      setXatolik({ telefon: "Telefon 9 ta raqam bo'lishi kerak: 90 123 45 67 (yoki bo'sh qoldiring)" });
+      return;
+    }
+    if (telefonXabari) return;
     if (typeof yakuniy === 'string') {
       setXatolik({ kundan: yakuniy });
       return;
@@ -241,8 +258,12 @@ export default function XodimModal({ ochiq, yopish, tanlanganXodim, lavozimlarBa
           type="tel"
           inputMode="tel"
           value={telefon}
-          onChange={(e) => setTelefon(e.target.value)}
+          onChange={(e) => {
+            setTelefon(e.target.value);
+            if (xatolik.telefon) setXatolik({});
+          }}
           placeholder="+998 90 123 45 67"
+          xato={xatolik.telefon || telefonXabari || undefined}
         />
 
         <div className="flex items-center gap-2 pt-1">
