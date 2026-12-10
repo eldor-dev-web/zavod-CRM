@@ -381,7 +381,19 @@ function qatordagiSummalar(qator: string): number {
 // ism berilsa faqat o'sha xodimning qatorlari, berilmasa butun bloknot yig'indisi
 // Qator kimga tegishli. Bir ism boshqa topilgan uzunroq ism ichida bo'lsa ("Ali" < "Ali Valiyev"),
 // qator faqat uzunroq ismga tegishli. Natijada 2+ xil ishchi qolsa — qator noaniq (hech kimga hisoblanmaydi).
+// Qator egasi — SUMMADAN OLDIN yozilgan ism. Summadan keyingisi izoh: undagi raqamlar ham, ismlar ham hisobga ta'sir qilmaydi
+// ("Vali — 200,000 — Ali uchun" -> faqat Vali). Summadan oldin ism bo'lmasa (qo'lda boshqacha yozilgan qator) — butun qator bo'yicha.
 export function qatorEgalari(qator: string, ismlar: string[]): string[] {
+  const summa = summaTokenlari(qator)[0];
+  if (summa) {
+    const oldingi = egalarniTopish(qator.slice(0, summa.joy), ismlar);
+    if (oldingi.length > 0) return oldingi;
+  }
+  return egalarniTopish(qator, ismlar);
+}
+
+// Matn ichidagi xodim ismlari (bir ism boshqasining ichida bo'lsa — faqat uzunrog'i)
+function egalarniTopish(qator: string, ismlar: string[]): string[] {
   const sanasiz = qator.replace(/\[\d{1,2}\.\d{1,2}\]/g, '');
   const oraliqlar: { ism: string; bosh: number; oxir: number }[] = [];
   // Har bir ism bir marta qidiriladi (takror ismlar bitta deb)
