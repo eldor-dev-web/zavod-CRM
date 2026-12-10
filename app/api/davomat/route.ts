@@ -3,6 +3,7 @@ import { sorovRoli } from '@/lib/sessiya';
 import { davomatKatakOyi, oyYopilganmi } from '@/lib/oyQulfi';
 import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
 import { davomatgaQoshish, oyDavomati, oylarDavomati, type DavomatKatagi } from '@/lib/davomatServer';
+import { moshinaQiymati } from '@/lib/hisob';
 
 // DAVOMAT — har oy alohida saqlanadi (lib/davomatServer.ts), har bir katak (ishchi + kun) alohida birlashtiriladi.
 // GET /api/davomat?oy=2026-11 — faqat shu oy. Brauzer butun jadvalni emas, faqat o'zgargan kataklarni yuboradi.
@@ -40,8 +41,8 @@ export async function POST(req: NextRequest) {
       continue;
     }
     const v = (qiymat || {}) as { status?: unknown; moshina?: unknown };
-    const moshina = Number(String(v.moshina ?? '').replace(/\D/g, ''));
-    qabul[kalit] = { status: v.status === '+' ? '+' : '', moshina: String(v.moshina ?? '').trim() === '' || !Number.isFinite(moshina) ? '' : moshina };
+    // Qo'shimcha moshina: faqat 0–9 butun son; boshqasi (15, 1.5) saqlanmaydi — bo'sh (lib/hisob.ts moshinaQiymati)
+    qabul[kalit] = { status: v.status === '+' ? '+' : '', moshina: moshinaQiymati(v.moshina) };
   }
 
   if (Object.keys(qabul).length > 0) await davomatgaQoshish(qabul);

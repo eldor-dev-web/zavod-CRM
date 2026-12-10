@@ -254,6 +254,21 @@ export function davomatHisobi(ishchiId: Ishchi['id'], oy: string, davomat: Davom
   return { jamiKun, jamiMoshina };
 }
 
+// --- QO'SHIMCHA MOSHINA KATAGI: faqat bitta raqam (0–9) ---
+// Yozilayotgan qiymat: '' — katak bo'shatildi; son — yangi qiymat; null — qabul qilinmaydi (oldingi qiymat qoladi).
+// "1.5" -> 1 (nuqta/verguldan keyingisi tashlanadi), "15" -> null (ikki raqam: 1 o'rniga 15 bo'lib qolmasin).
+export function moshinaKiritish(qiymat: string): number | '' | null {
+  const r = String(qiymat ?? '').split(/[.,]/)[0].replace(/\D/g, '');
+  if (r === '') return String(qiymat ?? '').trim() === '' ? '' : null;
+  return r.length === 1 ? Number(r) : null;
+}
+
+// Server: saqlanadigan qiymat faqat 0–9 butun son yoki bo'sh. Boshqasi (15, 1.5, matn) saqlanmaydi — bo'sh.
+export function moshinaQiymati(qiymat: unknown): number | '' {
+  const t = String(qiymat ?? '').trim();
+  return /^\d$/.test(t) ? Number(t) : '';
+}
+
 // --- ISHLAGAN XODIMNI O'CHIRISH ---
 // Shu oyda davomati (kun belgisi yoki qo'shimcha moshina) bor xodim ro'yxatdan o'chirilmaydi: aks holda ishlagan kunlari
 // oylik hisobotidan (jadval, PDF, bot) tushib qoladi. Ketgan xodim 1-sanadan keyin yangi oy ro'yxatidan o'chiriladi.

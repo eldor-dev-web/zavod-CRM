@@ -2,7 +2,7 @@
 import React, { useState, useEffect } from 'react';
 import IshchilarJadvali from '@/components/IshchilarJadvali';
 import XodimModal from '@/components/XodimModal';
-import { aniqSon, ishchiOyligi, ochirishXatosi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type LavozimOzgarishi, type SozlamaTarixi } from '@/lib/hisob';
+import { aniqSon, ishchiOyligi, moshinaKiritish, ochirishXatosi, oyKunlariSoni, faolIshchilar, KALIT, oySozlamasi, STANDART_BRAK_STAVKALARI, STANDART_LAVOZIMLAR, STANDART_OPERATOR_QOSHIMCHA, type Ishchi, type LavozimOzgarishi, type SozlamaTarixi } from '@/lib/hisob';
 import { joriyRol, oqish } from '@/lib/mahalliyXotira';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentOy, toshkentSana } from '@/lib/sana';
@@ -159,7 +159,10 @@ export default function IshchilarSahifasi() {
     if (yopiq) return;
     const kalit = `${ishchiId}_${tanlanganOy}_${kun}`;
     const current = davomat[kalit] || { status: '', moshina: '' };
-    const katak = { ...current, moshina: val.trim() === '' ? '' : Number(val.replace(/\D/g, '')) };
+    // Faqat bitta raqam (0–9): ikkinchi raqam yozilmaydi, "1.5" -> 1 (lib/hisob.ts moshinaKiritish)
+    const moshina = moshinaKiritish(val);
+    if (moshina === null || moshina === current.moshina) return;
+    const katak = { ...current, moshina };
     setDavomat((d) => ({ ...d, [kalit]: katak }));
     davomatKatakYozish(kalit, katak);
   };
