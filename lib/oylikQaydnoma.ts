@@ -106,7 +106,8 @@ export type QaydnomaQatori = {
   hisoblangan: number;
   brak: number; // brak jarimasi, so'm
   avans: number;
-  sof: number; // qo'lga tegadi
+  sof: number; // qo'lga tegadi — kassadan beriladigan pul (qarzdorga 0)
+  qarz: number; // avans va brak jarimasi ishlagan pulidan ko'p bo'lsa — farqi (keyingi oyga o'z-o'zidan o'tmaydi)
   lavozimTopilmadi: boolean; // lavozimi sozlamalarda yo'q — o'sha kunlar 0 so'm (qizil)
   izoh: string | null; // qator ostidagi hisob izohi: oy ichida lavozim o'zgargan yoki lavozimi sozlamalarda yo'q
 };
@@ -118,7 +119,9 @@ export type QaydnomaJamlari = {
   hisoblangan: number;
   brak: number;
   avans: number;
-  sof: number;
+  sof: number; // kassadan haqiqatda beriladigan pul (qarzdorlar 0 deb olinadi)
+  qarz: number; // qarzdorlarning jami qarzi
+  qarzdorlar: number;
   igna: number; // igna brak, metr
   lux: number; // lux brak, metr
 };
@@ -144,7 +147,7 @@ export function hisobIzohi(o: OylikNatija, moshinaNarxi: number): string | null 
 export async function qaydnomaMalumoti(oy: string): Promise<{ qatorlar: QaydnomaQatori[]; jami: QaydnomaJamlari }> {
   const [ishchilar, manbalar] = await Promise.all([oyIshchilari(oy), oylikManbalari(oy)]);
   const qatorlar: QaydnomaQatori[] = [];
-  const jami: QaydnomaJamlari = { ishchilar: 0, kun: 0, moshina: 0, hisoblangan: 0, brak: 0, avans: 0, sof: 0, igna: 0, lux: 0 };
+  const jami: QaydnomaJamlari = { ishchilar: 0, kun: 0, moshina: 0, hisoblangan: 0, brak: 0, avans: 0, sof: 0, qarz: 0, qarzdorlar: 0, igna: 0, lux: 0 };
 
   for (const ishchi of ishchilar) {
     const o = ishchiOyligi(ishchi, oy, manbalar);
@@ -160,7 +163,9 @@ export async function qaydnomaMalumoti(oy: string): Promise<{ qatorlar: Qaydnoma
       hisoblangan: o.hisoblangan,
       brak: o.brakJarima,
       avans: o.avans,
-      sof: o.sof,
+      // Qo'lga tegadi minus bo'lsa — xodimga pul berilmaydi (0), farqi qarz bo'lib alohida ko'rsatiladi
+      sof: Math.max(0, o.sof),
+      qarz: o.sof < 0 ? -o.sof : 0,
       lavozimTopilmadi: o.lavozimTopilmadi,
       izoh: hisobIzohi(o, son(manbalar.operatorQoshimcha))
     });
@@ -169,7 +174,12 @@ export async function qaydnomaMalumoti(oy: string): Promise<{ qatorlar: Qaydnoma
     jami.hisoblangan += o.hisoblangan;
     jami.brak += o.brakJarima;
     jami.avans += o.avans;
-    jami.sof += o.sof;
+    // "Qo'lga beriladi" — kassadan haqiqatda chiqadigan pul: minus summa boshqalarnikidan ayrilmaydi
+    jami.sof += Math.max(0, o.sof);
+    if (o.sof < 0) {
+      jami.qarz += -o.sof;
+      jami.qarzdorlar += 1;
+    }
     jami.igna += o.brakIgna;
     jami.lux += o.brakLux;
   }
@@ -306,7 +316,11 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   y = 124;
   jadvalSarlavhasi();
   o.qatorlar.forEach((q, i) => {
-    const balandlik = QATOR + (q.izoh ? IZOH_QATORI : 0);
+    const izohlar = [
+      ...(q.qarz > 0 ? [{ matn: `Qarz: ${pulFormat(q.qarz)} - avans va brak ishlagan pulidan ko'p`, rang: QIZIL }] : []),
+      ...(q.izoh ? [{ matn: q.izoh, rang: q.lavozimTopilmadi ? QIZIL : KULRANG }] : [])
+    ];
+    const balandlik = QATOR + izohlar.length * IZOH_QATORI;
     if (y + balandlik > PASTKI_CHEGARA) yangiBet(true);
     if (i % 2 === 1) s.tortburchak(CHAP, y, ONG - CHAP, balandlik, [0.985, 0.987, 0.992]);
     s.chiziq(CHAP, y, ONG, PANJARA); // qatorning ustki chizig'i (fon ustidan chiziladi)
@@ -321,13 +335,13 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
     katak(USTUNLAR[7], asos, q.avans > 0 ? pulFormat(q.avans) : '-', { rang: q.avans > 0 ? undefined : OCH_KULRANG });
     katak(USTUNLAR[8], asos, pulFormat(q.sof), { qalin: true });
     y += QATOR;
-    // Hisob izohi (oy ichida lavozim o'zgargan / lavozimi sozlamalarda yo'q) — F.I.Sh ustunidan o'ngga, kichik kulrang
-    if (q.izoh) {
+    // Qator ostidagi izohlar (qarz; oy ichida lavozim o'zgargan / lavozimi sozlamalarda yo'q) — F.I.Sh ustunidan o'ngga, kichik
+    izohlar.forEach((z) => {
       const x = USTUNLAR[1].x + 5;
-      s.matn(x, y + 8.5, qisqartirish(pdfMatn(q.izoh), 7.5, ONG - 5 - x), { olcham: 7.5, rang: q.lavozimTopilmadi ? QIZIL : KULRANG });
+      s.matn(x, y + 8.5, qisqartirish(pdfMatn(z.matn), 7.5, ONG - 5 - x), { olcham: 7.5, rang: z.rang });
       uzilishlar.push([y, y + IZOH_QATORI]);
       y += IZOH_QATORI;
-    }
+    });
   });
 
   // JAMI qatori
@@ -344,6 +358,14 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   katak(USTUNLAR[8], ja, pulFormat(o.jami.sof), { qalin: true });
   y += 22;
   jadvalniYopish();
+
+  // Qarzdorlar: ularning qarzi "Qo'lga beriladi"ga kirmagan (Hisoblangan - Ushlanma = Qo'lga beriladi - Qarz)
+  if (o.jami.qarzdorlar > 0) {
+    if (y + 20 > PASTKI_CHEGARA) yangiBet(false);
+    const matn = `Qarzdorlar: ${o.jami.qarzdorlar} xodim, jami qarz ${pulFormat(o.jami.qarz)} so'm - "Qo'lga beriladi"ga kirmagan`;
+    s.matn(CHAP, y + 15, pdfMatn(matn), { olcham: 9, qalin: true, rang: QIZIL });
+    y += 20;
+  }
 
   // 4. IMZOLAR (jadval tagida)
   if (y + 46 > PASTKI_CHEGARA) yangiBet(false);
