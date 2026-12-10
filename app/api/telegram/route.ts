@@ -5,6 +5,7 @@ import { oyIshchilari, oylikManbalari, xotiradanOlish } from '@/lib/oylikServer'
 import { adminChatimi, boshliqniUlash, oyToliqNomi, soralganQaydnoma } from '@/lib/oylikQaydnoma';
 import { telegramgaYuborish } from '@/lib/hisobot';
 import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
+import { OY_YOPILISH_KUNI } from '@/lib/oyQulfi';
 
 // Raqam so'raydigan doimiy tugma (har safar bosib oylikni ko'rish mumkin)
 const RAQAM_TUGMASI = {
@@ -90,6 +91,11 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
       });
   }
   qatorlar.push('', `💵 <b>Qo'lga tegadi: ${pulFormat(o.sof)} UZS</b>`);
+  // Bot o'tgan oyni oy yopilishidan oldin ko'rsatadi: admin shu kunlarda tuzatsa, yakuniy raqam boshqacha bo'lishi mumkin
+  qatorlar.push(
+    '',
+    `ℹ️ <i>Bu oraliq hisob. Xato bo'lsa ${OY_YOPILISH_KUNI - 1}-sanagacha rahbarga ayting — yakuniy hisob ${OY_YOPILISH_KUNI}-sanada.</i>`
+  );
 
   return qatorlar.join('\n');
 }
