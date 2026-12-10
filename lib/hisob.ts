@@ -39,7 +39,7 @@ export const KALIT = {
   operatorQoshimcha: 'zavod_operator_qoshimcha',
   brakStavkalari: 'zavod_brak_stavkalari',
   brakMeyyori: 'zavod_brak_meyyori',
-  brakJadvali: (oy: string) => `zavod_brak_jadval_${oy}`,
+  brakJadvali: (oy: string) => `zavod_brak_jadval_${oy}`, // eski qo'lda yoziladigan brak jadvali: endi o'qilmaydi va yozilmaydi
   eslatmalar: (oy: string) => `zavod_eslatmalar_${oy}`,
   sozlamaTarixi: 'zavod_sozlamalar_tarixi'
 } as const;

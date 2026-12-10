@@ -1,7 +1,7 @@
 // Server: oyning braklarini bazadagi smenalardan hisoblash (Braklar sahifasi, Asosiy panel va Telegram bot shundan oladi)
 import prisma from '@/lib/prisma';
-import { faolIshchilar, jsonOchish, KALIT, oyMeyyori, son, type BrakJadvali, type BrakMeyyori, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
-import { eskiKunlarniQoshish, smenalardanBraklar, type BraklarNatijasi } from '@/lib/braklar';
+import { faolIshchilar, jsonOchish, KALIT, oyMeyyori, son, type BrakMeyyori, type Ishchi, type SozlamaTarixi } from '@/lib/hisob';
+import { smenalardanBraklar, type BraklarNatijasi } from '@/lib/braklar';
 
 async function xotira<T>(kalit: string, standart: T): Promise<T> {
   const qator = await prisma.tizimXotira.findUnique({ where: { kalit } });
@@ -34,17 +34,16 @@ export async function oyBrakMeyyori(oy: string): Promise<BrakMeyyori> {
   return oyMeyyori(oy, { igna: son(joriy?.igna), lux: son(joriy?.lux) }, tarix);
 }
 
+// Braklar FAQAT smenalardan (rulonlardagi Igna va Lyc kataklari) hisoblanadi. Eski qo'lda yoziladigan brak jadvali
+// (zavod_brak_jadval_<oy>) endi o'qilmaydi: unga ekranda yozib bo'lmasdi, lekin yashirin jarima yoki bonus yozish mumkin edi.
 export async function oyBraklari(oy: string): Promise<BraklarNatijasi> {
-  const [smenalar, eski] = await Promise.all([
-    prisma.smena.findMany({
-      where: { sana: { gte: `${oy}-01`, lte: `${oy}-31` } }, // oraliq ko'rinishida — sana indeksidan foydalanadi
-      include: { moshinalar: { include: { rulonlar: true } } }
-    }),
-    xotira<BrakJadvali>(KALIT.brakJadvali(oy), {})
-  ]);
+  const smenalar = await prisma.smena.findMany({
+    where: { sana: { gte: `${oy}-01`, lte: `${oy}-31` } }, // oraliq ko'rinishida — sana indeksidan foydalanadi
+    include: { moshinalar: { include: { rulonlar: true } } }
+  });
 
-  // Bu oyda bazada smena yo'q (smenalar bazaga yozilishidan oldingi oy) — eski saqlangan jadval
-  if (smenalar.length === 0) return { jadval: eski, topilmadi: [], manba: 'eski' };
+  // Bu oyda bazada smena yo'q — brak ham yo'q
+  if (smenalar.length === 0) return { jadval: {}, topilmadi: [], manba: 'smenalar' };
 
   const [ishchilar, meyyor] = await Promise.all([oyIshchilari(oy), oyBrakMeyyori(oy)]);
 
@@ -63,6 +62,5 @@ export async function oyBraklari(oy: string): Promise<BraklarNatijasi> {
     meyyor
   );
 
-  const smenaKunlari = new Set(smenalar.map((s) => Number(s.sana.slice(8, 10))).filter(Boolean));
-  return { jadval: eskiKunlarniQoshish(natija.jadval, eski, smenaKunlari), topilmadi: natija.topilmadi, manba: 'smenalar' };
+  return { jadval: natija.jadval, topilmadi: natija.topilmadi, manba: 'smenalar' };
 }

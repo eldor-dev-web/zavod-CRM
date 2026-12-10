@@ -20,7 +20,7 @@ export type TopilmaganOperator = { sana: string; smena: string; raqam: string; o
 export type BraklarNatijasi = {
   jadval: BrakJadvali;
   topilmadi: TopilmaganOperator[];
-  manba: 'smenalar' | 'eski' | 'mahalliy';
+  manba: 'smenalar' | 'mahalliy';
 };
 
 const kichik = (m: unknown) => String(m ?? '').toLowerCase().trim();
@@ -72,15 +72,4 @@ export function smenalardanBraklar(smenalar: BrakSmenasi[], ishchilar: Ishchi[],
   });
 
   return { jadval, topilmadi };
-}
-
-// Bazaga smenalari tushmagan kunlar uchun eski saqlangan jadvaldan olinadi (eski oylar jarimasi 0 bo'lib qolmasin)
-export function eskiKunlarniQoshish(jadval: BrakJadvali, eski: BrakJadvali, smenaKunlari: Set<number>): BrakJadvali {
-  const natija: BrakJadvali = { ...jadval };
-  Object.entries(eski || {}).forEach(([kalit, qiymat]) => {
-    const kun = Number(kalit.split('_').pop());
-    if (!kun || smenaKunlari.has(kun) || !qiymat) return;
-    if (son(qiymat.igna) > 0 || son(qiymat.lux) > 0) natija[kalit] = { igna: son(qiymat.igna), lux: son(qiymat.lux) };
-  });
-  return natija;
 }

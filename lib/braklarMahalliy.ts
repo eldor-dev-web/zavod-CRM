@@ -1,7 +1,7 @@
 // Brauzer: braklarni serverdan olish; baza ulanmasa — shu qurilmadagi smena nusxalaridan xuddi shu qoida bilan
-import { faolIshchilar, KALIT, oyMeyyori, son, type BrakJadvali, type BrakMeyyori, type SozlamaTarixi } from '@/lib/hisob';
+import { faolIshchilar, KALIT, oyMeyyori, son, type BrakMeyyori, type SozlamaTarixi } from '@/lib/hisob';
 import { oqish, oyIshchilari } from '@/lib/mahalliyXotira';
-import { eskiKunlarniQoshish, smenalardanBraklar, type BrakSmenasi, type BraklarNatijasi } from '@/lib/braklar';
+import { smenalardanBraklar, type BrakSmenasi, type BraklarNatijasi } from '@/lib/braklar';
 
 function mahalliyBraklar(oy: string): BraklarNatijasi {
   const smenalar: BrakSmenasi[] = [];
@@ -17,14 +17,13 @@ function mahalliyBraklar(oy: string): BraklarNatijasi {
     } catch {}
   }
 
-  const eski = oqish<BrakJadvali>(KALIT.brakJadvali(oy), {});
-  if (smenalar.length === 0) return { jadval: eski, topilmadi: [], manba: 'mahalliy' };
+  // Braklar faqat smenalardan (eski brak jadvali o'qilmaydi — lib/braklarServer.ts)
+  if (smenalar.length === 0) return { jadval: {}, topilmadi: [], manba: 'mahalliy' };
 
   const joriy = oqish<Partial<BrakMeyyori>>(KALIT.brakMeyyori, {});
   const meyyor = oyMeyyori(oy, { igna: son(joriy?.igna), lux: son(joriy?.lux) }, oqish<SozlamaTarixi>(KALIT.sozlamaTarixi, {}));
   const natija = smenalardanBraklar(smenalar, faolIshchilar(oyIshchilari(oy)), meyyor);
-  const smenaKunlari = new Set(smenalar.map((s) => Number(String(s.sana).slice(8, 10))).filter(Boolean));
-  return { jadval: eskiKunlarniQoshish(natija.jadval, eski, smenaKunlari), topilmadi: natija.topilmadi, manba: 'mahalliy' };
+  return { jadval: natija.jadval, topilmadi: natija.topilmadi, manba: 'mahalliy' };
 }
 
 export async function braklarniOlish(oy: string): Promise<BraklarNatijasi> {

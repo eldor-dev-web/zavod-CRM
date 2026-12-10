@@ -45,14 +45,18 @@ const ADMIN_MASTER_PREFIKSLAR = ['zavod_ishchilar_', 'zavod_xodim_davomati'];
 // Texnik xizmat: moshina limitlari va hisoblagich tarixi (admin va mexanik)
 const TEXNIK_KALITLAR = ['zavod_moshina_limitlari', 'zavod_moshina_hisoblagich'];
 
+// Yangi oyga ko'chirish belgisi (lib/mahalliyXotira.ts) — avvalgidek: mexanikdan boshqa hamma
+const KOCHIRISH_BELGISI_PREFIKSI = 'zavod_kochirildi_ishchilar_';
+
+// Kim nimani yoza oladi. Ilova bazaga faqat shu ro'yxatdagi ma'lumotlarni yozadi — ro'yxatda yo'q kalit RAD etiladi
+// (aks holda brauzer vositalari orqali istalgan yozuvni yozish mumkin edi).
 function yozishgaRuxsat(rol: Rol, kalit: string) {
   if (TEXNIK_KALITLAR.includes(kalit)) return rol === 'admin' || rol === 'mexanik';
-  // Mexanik faqat texnik xizmat ma'lumotlarini o'zgartira oladi
-  if (rol === 'mexanik') return false;
   if (FAQAT_ADMIN_KALITLAR.includes(kalit)) return rol === 'admin';
   if (FAQAT_ADMIN_PREFIKSLAR.some((p) => kalit.startsWith(p))) return rol === 'admin';
   if (ADMIN_MASTER_PREFIKSLAR.some((p) => kalit.startsWith(p))) return rol === 'admin' || rol === 'master';
-  return true;
+  if (kalit.startsWith(KOCHIRISH_BELGISI_PREFIKSI)) return rol !== 'mexanik';
+  return false;
 }
 
 // Ism o'zgargan xodimlar: shu oy Avans daftaridagi ularning qatorlari ham yangi ismga o'tadi
@@ -191,6 +195,11 @@ export async function POST(req: NextRequest) {
     // Davomat endi katakma-katak /api/davomat orqali saqlanadi (butun jadval ustidan yozilmaydi)
     if (kalit === 'zavod_xodim_davomati' || kalit.startsWith('zavod_davomat_')) {
       return NextResponse.json({ ok: true, eslatma: 'Davomat /api/davomat orqali saqlanadi' }, { status: 200 });
+    }
+    // Eski brak jadvali endi ishlatilmaydi (braklar faqat smenalardan — lib/braklarServer.ts): saqlanmaydi.
+    // Xato qaytarilmaydi — eski qurilmalarda "saqlanmadi" ogohlantirishi chiqmasin
+    if (kalit.startsWith('zavod_brak_jadval_')) {
+      return NextResponse.json({ ok: true, eslatma: 'Eski brak jadvali endi ishlatilmaydi' }, { status: 200 });
     }
     // Oy yopilgan bo'lsa (6-sanadan keyin o'tgan oy): ishchilar, braklar, avans daftarini hech kim o'zgartira olmaydi
     const oy = kalitOyi(kalit);
