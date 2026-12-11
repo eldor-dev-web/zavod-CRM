@@ -2,8 +2,10 @@
 // birlashtiradi (lib/smenaBirlashtirish.ts) va faqat haqiqatan o'zgargan moshinalarni yozadi.
 import { randomUUID } from 'crypto';
 import type { Prisma } from '@prisma/client';
+import type { Rol } from '@/lib/sessiya';
 import {
   MOSHINA_MAYDONLARI,
+  rolBoyichaCheklash,
   rulonlarTeng,
   smenaHolati,
   smenaniBirlashtirish,
@@ -53,7 +55,8 @@ export async function smenaniSaqlash(
   sana: string,
   smena: string,
   mijoz: SmenaHolati,
-  asos: SmenaHolati | null
+  asos: SmenaHolati | null,
+  rol: Rol
 ): Promise<void> {
   // 1. Smena yo'q bo'lsa — yaratamiz (sana + smena bo'yicha bitta yozuv qoidasi ikkinchi nusxaga yo'l qo'ymaydi)
   await tx.$executeRaw`
@@ -80,7 +83,8 @@ export async function smenaniSaqlash(
   });
 
   // 4. Birlashtirish (eski versiya — to'liq almashtirish)
-  const natija = asos ? smenaniBirlashtirish(server, mijoz, asos) : mijoz;
+  // Rol bo'yicha: har kim faqat o'z qismini o'zgartira oladi (master — kartalar, kontrolchi — rulonlar)
+  const natija = rolBoyichaCheklash(server, asos ? smenaniBirlashtirish(server, mijoz, asos) : mijoz, rol);
 
   // 5. Faqat o'zgarganini yozamiz
   if (natija.kontrolchi !== mavjud.kontrolchi || natija.master !== mavjud.master) {

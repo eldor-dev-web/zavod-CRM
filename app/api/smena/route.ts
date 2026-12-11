@@ -14,6 +14,8 @@ export async function POST(request: NextRequest) {
   try {
     const rol = await sorovRoli(request);
     if (!rol) return NextResponse.json({ error: 'Tizimga kiring' }, { status: 401 });
+    // Mexanik Rulonlar sahifasiga kirmaydi — smenaga yozmaydi. Master va kontrolchi faqat o'z qismini (lib/smenaBirlashtirish.ts)
+    if (rol === 'mexanik') return NextResponse.json({ error: 'Smenaga yozishga ruxsatingiz yo\'q' }, { status: 403 });
 
     const body = await request.json().catch(() => null);
     const sana = body?.sana;
@@ -42,7 +44,7 @@ export async function POST(request: NextRequest) {
     const asos =
       body?.asos && typeof body.asos === 'object' ? smenaHolati(body.asos) : body?.v === 2 ? BOSH_SMENA : null;
 
-    await prisma.$transaction((tx) => smenaniSaqlash(tx, sana, smena, mijoz, asos), {
+    await prisma.$transaction((tx) => smenaniSaqlash(tx, sana, smena, mijoz, asos, rol), {
       // Baza uyquda bo'lsa uyg'onishiga bir necha soniya ketadi
       maxWait: 10000,
       timeout: 20000

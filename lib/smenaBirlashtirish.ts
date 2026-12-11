@@ -11,6 +11,7 @@
 // ============================================================
 
 import { NUQSON_TURLARI } from '@/lib/arxiv';
+import type { Rol } from '@/lib/sessiya';
 
 export type SmenaRulon = { kg: string; vaqt: string; nuqsonlar: Record<string, string> };
 export type SmenaMoshina = {
@@ -165,6 +166,30 @@ export function smenaniBirlashtirish(server: SmenaHolati, mijoz: SmenaHolati, as
     master: tanla(mijoz.master, asos.master, server.master),
     moshinalar: natija
   };
+}
+
+// ROL BO'YICHA CHEKLOV (server, saqlashdan oldin) — Rulonlar sahifasidagi qoida bilan bir xil:
+//  - master: smena ismlari, moshina kartalari (qo'shish, o'chirish, tartib, raqam, artikul, ip, lot, brend, operator, zakaz);
+//  - kontrolchi: faqat rulonlar (kg, brak metrlari);
+//  - admin: hammasi.
+// Ruxsatsiz o'zgarish saqlanmaydi — o'sha joyda bazadagi holat qoladi (masalan, kontrolchi operatorni almashtirib,
+// brak jarimasini boshqa xodimga o'tkaza olmaydi). Mexanik smenaga umuman yozmaydi (/api/smena).
+export function rolBoyichaCheklash(server: SmenaHolati, natija: SmenaHolati, rol: Rol): SmenaHolati {
+  const masterHuquqi = rol === 'admin' || rol === 'master';
+  const kontrolchiHuquqi = rol === 'admin' || rol === 'kontrolchi';
+  if (masterHuquqi && kontrolchiHuquqi) return natija;
+  if (!masterHuquqi) {
+    // Kartalar, ularning tartibi va smena ismlari — bazadagidek; kontrolchi bo'lsa — faqat rulonlari yangilanadi
+    const natijada = new Map(natija.moshinalar.map((m) => [m.id, m]));
+    return {
+      kontrolchi: server.kontrolchi,
+      master: server.master,
+      moshinalar: server.moshinalar.map((s) => (kontrolchiHuquqi ? { ...s, rulonlar: natijada.get(s.id)?.rulonlar ?? s.rulonlar } : s))
+    };
+  }
+  // Master: hammasi, rulonlardan tashqari — rulonlar bazadagidek (yangi kartada — bo'sh)
+  const serverda = new Map(server.moshinalar.map((m) => [m.id, m]));
+  return { ...natija, moshinalar: natija.moshinalar.map((m) => ({ ...m, rulonlar: serverda.get(m.id)?.rulonlar ?? [] })) };
 }
 
 // Yangi moshina uchun doimiy ID (barcha qurilmalarda bir xil bo'lib qoladi)

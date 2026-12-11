@@ -12,6 +12,8 @@ const QAYD_KALITI = 'zavod_rad_etilganlar';
 export async function POST(req: NextRequest) {
   const rol = await sorovRoli(req);
   if (!rol) return NextResponse.json({ xato: 'Tizimga kiring' }, { status: 401 });
+  // Kanalga xabar faqat smena bilan ishlaydiganlardan (mexanik smenaga yozmaydi)
+  if (rol === 'mexanik') return NextResponse.json({ xato: 'Ruxsat yo\'q' }, { status: 403 });
 
   const b = await req.json().catch(() => null);
   const sana = String(b?.sana ?? '');
