@@ -187,9 +187,14 @@ async function ishchiniTopish(tozaTel: string, hisobotOyi: string): Promise<Ishc
 // TELEGRAM WEBHOOK
 // Oyning 1–5 kunlari ishchi raqamini tugma orqali yuboradi -> o'tgan oy hisoboti qaytadi (5 kun ichida 1 marta).
 export async function POST(req: Request) {
-  // So'rov haqiqatan Telegramdan kelganini tekshirish (.env da TELEGRAM_WEBHOOK_SECRET bo'lsa)
+  // So'rov haqiqatan Telegramdan kelganini tekshirish. Maxfiy so'z (TELEGRAM_WEBHOOK_SECRET) MAJBURIY:
+  // o'rnatilmagan bo'lsa bot ishlamaydi — aks holda soxta so'rov bilan xodim oyligini olish yoki o'zini admin qilib qo'yish mumkin.
   const webhookSiri = process.env.TELEGRAM_WEBHOOK_SECRET;
-  if (webhookSiri && req.headers.get('x-telegram-bot-api-secret-token') !== webhookSiri) {
+  if (!webhookSiri) {
+    console.error("TELEGRAM_WEBHOOK_SECRET o'rnatilmagan — bot so'rovlari qabul qilinmaydi");
+    return NextResponse.json({ ok: false }, { status: 503 });
+  }
+  if (req.headers.get('x-telegram-bot-api-secret-token') !== webhookSiri) {
     return NextResponse.json({ ok: false }, { status: 401 });
   }
 
