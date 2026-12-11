@@ -10,6 +10,7 @@ import { oldingiOy, sanagaKunQoshish, toshkentOy, toshkentSana } from '@/lib/san
 import { davomatKatakOyi } from '@/lib/oyQulfi';
 import { birlashtir, type Ziddiyat } from '@/lib/birlashtirish';
 import { smenaHolati, type SmenaHolati } from '@/lib/smenaBirlashtirish';
+import { REJIM_KALITI } from '@/lib/rejim';
 
 const NAVBAT_KALITI = '_zavod_navbat';
 const KOCHISH_BELGISI = '_zavod_navbat_v1';
@@ -585,6 +586,59 @@ export function kutayotganlarniDarholYuborish() {
     yuborishYokiNavbat(xotiraIdsi(kalit));
   });
   taymerlar.clear();
+}
+
+// --- TIZIMDAN CHIQISH (K15) ---
+// Sahifalardagi kechiktirilgan saqlashlar (masalan, Rulonlar sahifasi smenani 1.2 soniyadan keyin yuboradi).
+// Chiqishdan oldin ular ham darhol yuboriladi — oxirgi soniyadagi o'zgarish yo'qolmasin.
+const kutayotganYuborishlar = new Set<() => Promise<unknown> | undefined>();
+export function kutayotganYuborishniRoyxatga(fn: () => Promise<unknown> | undefined): () => void {
+  kutayotganYuborishlar.add(fn);
+  return () => {
+    kutayotganYuborishlar.delete(fn);
+  };
+}
+
+// Chiqishdan oldin: kutib turgan va navbatdagi hamma o'zgarishni yuborishga urinish.
+// Natija — hali serverga yetmagan o'zgarishlar soni (0 — hammasi serverda; ekrandagi "N ta o'zgarish" bilan bir xil sanoq).
+export async function chiqishOldidanYuborish(): Promise<number> {
+  const ishlar: Promise<unknown>[] = [];
+  kutayotganYuborishlar.forEach((fn) => {
+    const p = fn();
+    if (p) ishlar.push(p);
+  });
+  if (davomatTaymeri) {
+    clearTimeout(davomatTaymeri);
+    davomatTaymeri = null;
+    ishlar.push(yuborishYokiNavbat(DAVOMAT_IDSI));
+  }
+  taymerlar.forEach((t, kalit) => {
+    clearTimeout(t);
+    ishlar.push(yuborishYokiNavbat(xotiraIdsi(kalit)));
+  });
+  taymerlar.clear();
+  await Promise.allSettled(ishlar);
+  // Navbat hozir boshqa joydan yuborilayotgan bo'lsa — tugashini kutamiz (ko'pi bilan 30 soniya)
+  for (let i = 0; yuborilmoqda && i < 150; i++) await new Promise((r) => setTimeout(r, 200));
+  await navbatniYuborish();
+  return navbat().length;
+}
+
+// Chiqishda qurilma tozalanadi: barcha ish ma'lumotlari (ishchilar, avans daftari, sozlamalar, davomat, smena nusxalari,
+// yuborish navbati) o'chiriladi — boshqa odam shu qurilmaga kirsa, oldingisining ma'lumoti va o'zgarishlari qolmaydi.
+// Faqat qurilma sozlamalari qoladi (yorug'/qorong'i rejim). Keyingi kirishda hammasi serverdan qayta yuklanadi.
+const QURILMA_SOZLAMALARI = [REJIM_KALITI, KOCHISH_BELGISI];
+export function qurilmaniTozalash() {
+  if (davomatTaymeri) clearTimeout(davomatTaymeri);
+  davomatTaymeri = null;
+  taymerlar.forEach((t) => clearTimeout(t));
+  taymerlar.clear();
+  const ochiriladi: string[] = [];
+  for (let i = 0; i < localStorage.length; i++) {
+    const k = localStorage.key(i);
+    if (k && (k.startsWith('zavod_') || k.startsWith('_zavod_')) && !QURILMA_SOZLAMALARI.includes(k)) ochiriladi.push(k);
+  }
+  ochiriladi.forEach((k) => localStorage.removeItem(k));
 }
 
 // Bu kalit hali bazaga yetib bormaganmi (shunda bazadagi nusxa uning ustiga yozilmaydi)

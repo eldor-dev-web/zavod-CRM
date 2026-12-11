@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { birXilSmena, hozirgiSmena, oldingiSmena, smenaQisqa, tahrirlashMumkinmi, type SmenaNuqtasi } from '@/lib/smena';
-import { hisobotIdsi, navbatdami, smenaAsosiniOl, smenaAsosiniYoz, smenaIdsi, smenaYuborilmoqdami, smenaMahalliyKaliti, yuborishYokiNavbat } from '@/lib/sinxron';
+import { hisobotIdsi, kutayotganYuborishniRoyxatga, navbatdami, smenaAsosiniOl, smenaAsosiniYoz, smenaIdsi, smenaYuborilmoqdami, smenaMahalliyKaliti, yuborishYokiNavbat } from '@/lib/sinxron';
 import { BOSH_SMENA, moshinaniTozalash, yangiMoshinaId } from '@/lib/smenaBirlashtirish';
 import { moshinaNomi, moshinaRaqami } from '@/lib/moshina';
 
@@ -244,6 +244,9 @@ export function useRulonlar() {
     const taymer = setTimeout(yuborish, 1200);
     return () => clearTimeout(taymer);
   }, [sana, smenaTuri, kontrolchi, master, moshinalar, moshinaMaqotlari, isLoaded, yuklanganKalit]);
+
+  // Tizimdan chiqishdan oldin kutib turgan saqlash ham darhol yuboriladi (lib/sinxron.ts — chiqishOldidanYuborish)
+  useEffect(() => kutayotganYuborishniRoyxatga(() => kutayotganYuborishRef.current?.()), []);
 
   // Sahifa yopilsa yoki boshqa oynaga o'tilsa, kutib turgan saqlashni darhol yuborish
   useEffect(() => {

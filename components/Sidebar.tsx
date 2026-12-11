@@ -2,7 +2,8 @@
 import React, { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { usePathname, useRouter } from 'next/navigation';
-import { Ikonka, type IkonkaNomi } from '@/components/ui';
+import { Ikonka, tasdiqla, type IkonkaNomi } from '@/components/ui';
+import { chiqishOldidanYuborish, navbat, qurilmaniTozalash } from '@/lib/sinxron';
 import RejimTanlash from '@/components/RejimTanlash';
 
 type MenyuBandi = { nomi: string; manzil: string; ruxsat: string[]; ikonka: IkonkaNomi };
@@ -106,11 +107,31 @@ export default function Sidebar() {
     setKutilmoqda(false);
   }, [pathname, router]);
 
+  // Tizimdan chiqish: avval yuborilmagan o'zgarishlar yuboriladi, keyin qurilma tozalanadi (boshqa odam kirsa,
+  // oldingisining ma'lumoti va o'zgarishlari qolmasin). Internet bo'lmasa — so'raladi: kutish yoki baribir chiqish.
+  const [chiqilmoqda, setChiqilmoqda] = useState(false);
   const tizimdanChiqish = async () => {
+    if (chiqilmoqda) return;
+    setChiqilmoqda(true);
+    const qolgan = await chiqishOldidanYuborish().catch(() => navbat().length);
+    if (qolgan > 0) {
+      const ha = await tasdiqla({
+        sarlavha: `${qolgan} ta o'zgarish hali serverga yuborilmagan`,
+        matn: "Chiqsangiz ular yo'qoladi. «Kutish»ni bossangiz, internet qaytgach o'zi yuboriladi.",
+        tasdiqMatni: 'Baribir chiqish',
+        bekorMatni: 'Kutish',
+        ikonka: 'ogohlantirish',
+        xavfli: true
+      });
+      if (!ha) {
+        setChiqilmoqda(false);
+        return;
+      }
+    }
     try {
       await fetch('/api/auth/logout', { method: 'POST' });
     } catch {}
-    localStorage.removeItem('zavod_foydalanuvchi');
+    qurilmaniTozalash();
     window.location.href = '/login';
   };
 
@@ -260,12 +281,14 @@ export default function Sidebar() {
             </div>
             <button
               onClick={tizimdanChiqish}
-              aria-label="Chiqish"
-              onMouseEnter={(e) => !keng && yorliqKorsat(e, 'Chiqish')}
+              disabled={chiqilmoqda}
+              aria-label={chiqilmoqda ? 'Yuborilmoqda' : 'Chiqish'}
+              title={chiqilmoqda ? "O'zgarishlar yuborilmoqda..." : undefined}
+              onMouseEnter={(e) => !keng && yorliqKorsat(e, chiqilmoqda ? 'Yuborilmoqda...' : 'Chiqish')}
               onMouseLeave={() => setYorliq(null)}
-              className="w-10 h-10 shrink-0 text-slate-400 hover:bg-rose-600 hover:text-white rounded-boshqaruv flex items-center justify-center transition-colors"
+              className="w-10 h-10 shrink-0 text-slate-400 hover:bg-rose-600 hover:text-white rounded-boshqaruv flex items-center justify-center transition-colors disabled:cursor-wait disabled:hover:bg-transparent disabled:hover:text-slate-400"
             >
-              <Ikonka nom="chiqish" className="w-5 h-5" />
+              <Ikonka nom="chiqish" className={chiqilmoqda ? 'w-5 h-5 animate-pulse' : 'w-5 h-5'} />
             </button>
           </div>
         </div>
