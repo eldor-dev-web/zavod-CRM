@@ -6,6 +6,7 @@ import { kalitOyi, oyYopilganmi } from '@/lib/oyQulfi';
 import { toshkentSana } from '@/lib/sana';
 import {
   avansdaIsmniAlmashtirish,
+  avansOchirishXatosi,
   faolIshchilar,
   ishchilarRoyxatiXatosi,
   ismKaliti,
@@ -90,9 +91,12 @@ async function ishlaganOchirildi(oy: string, eski: Ishchi[], yangi: Ishchi[]): P
   const qolgan = new Set(yangi.map((x) => String(x.id)));
   const ochirilgan = eski.filter((x) => !qolgan.has(String(x.id)));
   if (ochirilgan.length === 0) return null;
-  const davomat = await oyDavomati(oy);
+  const [davomat, avansQatori] = await Promise.all([oyDavomati(oy), prisma.tizimXotira.findUnique({ where: { kalit: KALIT.eslatmalar(oy) } })]);
+  // Avans olgan xodim ham o'chirilmaydi (avans qatori egasiz qolmasin) — lib/hisob.ts avansOchirishXatosi
+  const eslatmalar = matnOchish(avansQatori?.qiymat);
+  const ismlar = eski.map((x) => String(x.ism ?? '').trim());
   for (const x of ochirilgan) {
-    const xato = ochirishXatosi(x, oy, davomat);
+    const xato = ochirishXatosi(x, oy, davomat) ?? avansOchirishXatosi(x, eslatmalar, ismlar);
     if (xato) return xato;
   }
   return null;

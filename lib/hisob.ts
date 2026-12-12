@@ -280,6 +280,15 @@ export function ochirishXatosi(ishchi: Ishchi, oy: string, davomat: DavomatJadva
   return `«${String(ishchi.ism ?? '').trim()}» ${nima} — o'chirib bo'lmaydi. Yangi oyga o'tgach, yangi oy ro'yxatidan o'chiring.`;
 }
 
+// Shu oyda avans olgan xodim ham o'chirilmaydi: aks holda uning avans qatori egasiz qoladi — hech kimdan ushlanmaydi,
+// "Oy jami"ga ham kirmaydi. Xabarda summa yo'q (masterga avans summasi ko'rinmasligi kerak).
+// eslatmalar — shu oy Avans daftari; ismlar — shu oy ro'yxatidagi barcha ismlar.
+export function avansOchirishXatosi(ishchi: Ishchi, eslatmalar: string, ismlar: string[]): string | null {
+  const ism = String(ishchi.ism ?? '').trim();
+  if (!ism || avansYigindisi(eslatmalar, ism, ismlar) <= 0) return null;
+  return `«${ism}» bu oyda avans olgan — o'chirib bo'lmaydi. Yangi oyga o'tgach, yangi oy ro'yxatidan o'chiring.`;
+}
+
 // --- BRAK: jadvaldagi metrlar (kechirim me'yori rulon kiritilganda allaqachon hisobga olingan) ---
 export function brakHisobi(ishchiId: Ishchi['id'], oy: string, brakJadvali: BrakJadvali, stavkalar: BrakStavkalari) {
   let igna = 0;

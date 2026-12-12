@@ -125,8 +125,15 @@ export default function IshchilarSahifasi() {
 
   const xodimniOchirish = async (id: Ishchi['id'], ism: string) => {
     if (yopiq) return;
-    // Shu oyda davomati bor xodim o'chirilmaydi (ishlagan kunlari oylik hisobotidan tushib qolmasin)
-    const xato = ochirishXatosi({ id, ism }, tanlanganOy, davomat);
+    // Shu oyda davomati bor xodim o'chirilmaydi (ishlagan kunlari oylik hisobotidan tushib qolmasin).
+    // Avans olgan xodim ham o'chirilmaydi (avans qatori egasiz qolmasin) — buni server tekshiradi: master qurilmasida
+    // Avans daftari yo'q. Server javob bermasa (internet yo'q) — ro'yxat saqlanayotganda server baribir tekshiradi.
+    const xato =
+      ochirishXatosi({ id, ism }, tanlanganOy, davomat) ??
+      (await fetch(`/api/ishchilar/ochirish?oy=${tanlanganOy}&id=${encodeURIComponent(String(id))}`, { cache: 'no-store' })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => (typeof d?.xato === 'string' ? d.xato : null))
+        .catch(() => null));
     if (xato) {
       await tasdiqla({ sarlavha: "O'chirib bo'lmaydi", matn: xato, tasdiqMatni: 'Tushunarli', ikonka: 'ogohlantirish', bittaTugma: true });
       return;
