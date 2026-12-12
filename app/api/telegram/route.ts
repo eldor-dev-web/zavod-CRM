@@ -178,10 +178,20 @@ async function sorovniYozish(tozaTel: string, yozuv: KorishYozuvi) {
   }
 }
 
-// Ishchini o'tgan oy ro'yxatidan raqami bo'yicha topish (topilmasa joriy oy ro'yxatidan — ID bir xil)
+// Ishchini raqami bo'yicha topish. Raqam kimniki — eng yangi (joriy oy) ro'yxat hal qiladi (tuzatishlar shu yerda qilinadi);
+// hisob esa o'sha ID ning o'tgan oy yozuvidan (o'sha oydagi ism va lavozim) — oylik PDF bilan bir xil.
+// Joriy ro'yxatda umuman yo'q odam (ishdan ketgan) — o'tgan oy ro'yxatidan raqami bo'yicha.
+// Joriy ro'yxatda bor-u, raqami almashtirilgan bo'lsa — eski raqam bilan uning hisobi ochilmaydi.
 async function ishchiniTopish(tozaTel: string, hisobotOyi: string): Promise<Ishchi | null> {
   const mos = (i: Ishchi) => raqamniTozalash(i.telefon) === tozaTel;
-  return (await oyIshchilari(hisobotOyi)).find(mos) || (await oyIshchilari(toshkentOy())).find(mos) || null;
+  const birXil = (a: Ishchi, b: Ishchi) => String(a.id) === String(b.id);
+  const [otganOy, joriyOy] = await Promise.all([oyIshchilari(hisobotOyi), oyIshchilari(toshkentOy())]);
+
+  const yangi = joriyOy.find(mos);
+  if (yangi) return otganOy.find((x) => birXil(x, yangi)) || yangi;
+
+  const eski = otganOy.find(mos);
+  return eski && !joriyOy.some((x) => birXil(x, eski)) ? eski : null;
 }
 
 // TELEGRAM WEBHOOK
