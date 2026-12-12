@@ -159,14 +159,15 @@ export default function BazaSinxron() {
   }
 
   if (saqlanmagan.length > 0) {
-    const nomlar = Array.from(new Set(saqlanmagan.map((s) => kalitNomi(s.kalit)))).join(', ');
-    return (
-      <QizilXabar
-        sarlavha="O'zgarish saqlanmadi"
-        matn={`${nomlar}: server qabul qilmadi (${saqlanmagan[0].sabab}). Bu o'zgarish faqat shu qurilmada qoldi.`}
-        tugma={saqlanmaganlarniKorildi}
-      />
-    );
+    // Davomat: rad etilgan belgilar qurilmada ham qolmaydi — qaysi xodimning qaysi kuni saqlanmagani to'liq yoziladi
+    const davomatlar = saqlanmagan.filter((s) => s.kalit.startsWith('zavod_davomat_'));
+    const boshqalar = saqlanmagan.filter((s) => !s.kalit.startsWith('zavod_davomat_'));
+    const nomlar = Array.from(new Set(boshqalar.map((s) => kalitNomi(s.kalit)))).join(', ');
+    const matnlar = [
+      ...davomatlar.map((s) => `${kalitNomi(s.kalit)}: ${s.sabab}.`),
+      ...(boshqalar.length > 0 ? [`${nomlar}: server qabul qilmadi (${boshqalar[0].sabab}). Bu o'zgarish faqat shu qurilmada qoldi.`] : [])
+    ];
+    return <QizilXabar sarlavha="O'zgarish saqlanmadi" matn={matnlar.join(' ')} tugma={saqlanmaganlarniKorildi} />;
   }
 
   // 30 daqiqadan beri yuborilmagan o'zgarishlar — faqat shu qurilmada turibdi

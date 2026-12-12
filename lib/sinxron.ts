@@ -300,8 +300,10 @@ export function davomatKatakYozish(katak: string, qiymat: unknown) {
 async function davomatniYuborish(): Promise<Natija> {
   const yuborilgan = davomatNavbati();
   if (Object.keys(yuborilgan).length === 0) return 'ok';
-  const { natija } = await postBatafsil('/api/davomat', { kataklar: yuborilgan });
+  const { natija, javob } = await postBatafsil('/api/davomat', { kataklar: yuborilgan });
   if (natija === 'xato') return 'xato';
+  // Oy yopilgani sababli server qabul qilmagan kataklar — qizil ogohlantirish (qaysi xodimning qaysi kuni), boshqa ma'lumotlardagi kabi
+  if (natija === 'ok' && Array.isArray(javob?.rad) && javob.rad.length > 0) davomatRadEtildi(javob.rad.map(String));
   // Yuborilgan (yoki yopilgan oy sababli rad etilgan) kataklarni navbatdan olib tashlaymiz,
   // agar shu orada ular yana o'zgarmagan bo'lsa
   const hozirgi = davomatNavbati();
@@ -310,6 +312,31 @@ async function davomatniYuborish(): Promise<Natija> {
   });
   yozish(DAVOMAT_NAVBATI, JSON.stringify(hozirgi));
   return natija;
+}
+
+// Rad etilgan davomat kataklari ("<ishchiId>_<oy>_<kun>") -> har oy uchun bitta ogohlantirish:
+// "oy yopilgandan keyin yetib keldi va saqlanmadi — Ali Valiyev: 28-kun; Vali Aliyev: 29, 30-kun"
+function davomatRadEtildi(kataklar: string[]) {
+  const oylar = new Map<string, Map<string, number[]>>(); // oy -> xodim ID -> kunlar
+  kataklar.forEach((k) => {
+    const m = k.match(/^(.+)_(\d{4}-\d{2})_(\d{1,2})$/);
+    if (!m) return;
+    const [, id, oy, kun] = m;
+    if (!oylar.has(oy)) oylar.set(oy, new Map());
+    const xodimlar = oylar.get(oy)!;
+    xodimlar.set(id, [...(xodimlar.get(id) ?? []), Number(kun)]);
+  });
+  oylar.forEach((xodimlar, oy) => {
+    const ismlar: Record<string, string> = {};
+    try {
+      const royxat = JSON.parse(localStorage.getItem(`zavod_ishchilar_${oy}`) || '[]');
+      if (Array.isArray(royxat)) royxat.forEach((x) => x && x.id !== undefined && (ismlar[String(x.id)] = String(x.ism ?? '').trim()));
+    } catch {}
+    const qismlar = Array.from(xodimlar.entries()).map(
+      ([id, kunlar]) => `${ismlar[id] || `xodim ${id}`}: ${Array.from(new Set(kunlar)).sort((a, b) => a - b).join(', ')}-kun`
+    );
+    saqlanmadiDeb(`zavod_davomat_${oy}`, `oy yopilgandan keyin yetib keldi va saqlanmadi — ${qismlar.join('; ')}`);
+  });
 }
 
 // ============================================================
@@ -402,6 +429,7 @@ export function kalitNomi(kalit: string): string {
   if (kalit.startsWith('zavod_ishchilar_')) return `Ishchilar ro'yxati${oyM}`;
   if (kalit.startsWith('zavod_moshina_')) return 'Texnik xizmat';
   if (kalit.startsWith('zavod_brak_')) return `Braklar sozlamasi${oyM}`;
+  if (kalit.startsWith('zavod_davomat_')) return `Davomat${oyM}`;
   return 'Sozlamalar';
 }
 
