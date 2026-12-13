@@ -16,6 +16,7 @@ import {
   matnOchish,
   ochirishXatosi,
   oySozlamasi,
+  premiyaOchirishXatosi,
   STANDART_BRAK_STAVKALARI,
   STANDART_LAVOZIMLAR,
   yangiOyNusxasi,
@@ -37,8 +38,8 @@ const FAQAT_ADMIN_KALITLAR = [
   'zavod_telegram_bot_token'
 ];
 
-// Avans daftari (pul ma'lumoti) — faqat admin ko'radi va o'zgartiradi
-const FAQAT_ADMIN_PREFIKSLAR = ['zavod_eslatmalar_'];
+// Avans va Premiya daftari (pul ma'lumoti) — faqat admin ko'radi va o'zgartiradi
+const FAQAT_ADMIN_PREFIKSLAR = ['zavod_eslatmalar_', 'zavod_premiyalar_'];
 
 // Bu kalitlarni admin va master o'zgartiradi (Ishchilar sahifasi)
 const ADMIN_MASTER_PREFIKSLAR = ['zavod_ishchilar_', 'zavod_xodim_davomati'];
@@ -60,16 +61,20 @@ function yozishgaRuxsat(rol: Rol, kalit: string) {
   return false;
 }
 
-// Ism o'zgargan xodimlar: shu oy Avans daftaridagi ularning qatorlari ham yangi ismga o'tadi
-// (avans qatori xodimga ism orqali bog'langan). Shu orada qurilma ham daftarni saqlagan bo'lsa — qayta o'qib yana urinadi.
+// Ism o'zgargan xodimlar: shu oy Avans va Premiya daftaridagi ularning qatorlari ham yangi ismga o'tadi
+// (qator xodimga ism orqali bog'langan). Shu orada qurilma ham daftarni saqlagan bo'lsa — qayta o'qib yana urinadi.
 async function avansdaIsmlarniYangilash(oy: string, eski: Ishchi[], yangi: Ishchi[]) {
+  await daftardaIsmlarniYangilash(KALIT.eslatmalar(oy), eski, yangi);
+  await daftardaIsmlarniYangilash(KALIT.premiyalar(oy), eski, yangi);
+}
+
+async function daftardaIsmlarniYangilash(kalit: string, eski: Ishchi[], yangi: Ishchi[]) {
   const yangiIsmlar = new Map(yangi.map((x) => [String(x.id), String(x.ism ?? '').trim()]));
   const ozgarganlar = eski
     .map((x) => ({ eskiIsm: String(x.ism ?? '').trim(), yangiIsm: yangiIsmlar.get(String(x.id)) ?? '' }))
     .filter((o) => o.yangiIsm && ismKaliti(o.eskiIsm) !== ismKaliti(o.yangiIsm));
   if (ozgarganlar.length === 0) return;
 
-  const kalit = KALIT.eslatmalar(oy);
   for (let urinish = 0; urinish < 3; urinish++) {
     const qator = await prisma.tizimXotira.findUnique({ where: { kalit } });
     if (!qator) return;
@@ -91,12 +96,17 @@ async function ishlaganOchirildi(oy: string, eski: Ishchi[], yangi: Ishchi[]): P
   const qolgan = new Set(yangi.map((x) => String(x.id)));
   const ochirilgan = eski.filter((x) => !qolgan.has(String(x.id)));
   if (ochirilgan.length === 0) return null;
-  const [davomat, avansQatori] = await Promise.all([oyDavomati(oy), prisma.tizimXotira.findUnique({ where: { kalit: KALIT.eslatmalar(oy) } })]);
-  // Avans olgan xodim ham o'chirilmaydi (avans qatori egasiz qolmasin) — lib/hisob.ts avansOchirishXatosi
+  const [davomat, avansQatori, premiyaQatori] = await Promise.all([
+    oyDavomati(oy),
+    prisma.tizimXotira.findUnique({ where: { kalit: KALIT.eslatmalar(oy) } }),
+    prisma.tizimXotira.findUnique({ where: { kalit: KALIT.premiyalar(oy) } })
+  ]);
+  // Avans yoki premiya olgan xodim ham o'chirilmaydi (qatori egasiz qolmasin) — lib/hisob.ts avansOchirishXatosi, premiyaOchirishXatosi
   const eslatmalar = matnOchish(avansQatori?.qiymat);
+  const premiyalar = matnOchish(premiyaQatori?.qiymat);
   const ismlar = eski.map((x) => String(x.ism ?? '').trim());
   for (const x of ochirilgan) {
-    const xato = ochirishXatosi(x, oy, davomat) ?? avansOchirishXatosi(x, eslatmalar, ismlar);
+    const xato = ochirishXatosi(x, oy, davomat) ?? avansOchirishXatosi(x, eslatmalar, ismlar) ?? premiyaOchirishXatosi(x, premiyalar, ismlar);
     if (xato) return xato;
   }
   return null;
@@ -251,7 +261,7 @@ export async function POST(req: NextRequest) {
     const saqlangach = async () => {
       if (!eskiRoyxat || !oy) return;
       await avansdaIsmlarniYangilash(oy, eskiRoyxat, faolIshchilar(jsonOchish<unknown>(qiymat, []))).catch((e) =>
-        console.error('Avans qatorlarini yangi ismga o\'tkazib bo\'lmadi:', e)
+        console.error('Avans/premiya qatorlarini yangi ismga o\'tkazib bo\'lmadi:', e)
       );
     };
 

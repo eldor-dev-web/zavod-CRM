@@ -151,7 +151,7 @@ function matnUch(asos: string, men: string, ular: string, kalit: string, ziddiya
       ziddiyatlar.push({
         tur: 'avans',
         kalit,
-        matn: 'Avans qatori ikki qurilmada turlicha o\'zgartirilgan — ikkalasi ham qoldirildi, keraksizini o\'chiring',
+        matn: `${kalit.startsWith('zavod_premiyalar_') ? 'Premiya' : 'Avans'} qatori ikki qurilmada turlicha o'zgartirilgan — ikkalasi ham qoldirildi, keraksizini o'chiring`,
         tafsilot: [m.trim(), u.trim()]
       });
     }
@@ -195,8 +195,8 @@ export function birlashtir(kalit: string, asos: string | null, meniki: string, u
   const ziddiyatlar: Ziddiyat[] = [];
   if (meniki === ularniki) return { qiymat: meniki, ziddiyatlar };
 
-  // Avans daftari — oddiy matn
-  if (kalit.startsWith('zavod_eslatmalar_')) {
+  // Avans va Premiya daftari — oddiy matn
+  if (kalit.startsWith('zavod_eslatmalar_') || kalit.startsWith('zavod_premiyalar_')) {
     return { qiymat: matnUch(asos ?? '', meniki, ularniki, kalit, ziddiyatlar), ziddiyatlar };
   }
 

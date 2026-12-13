@@ -12,7 +12,18 @@ import { useXotiraYangilanishi } from '@/hooks/useXotiraYangilanishi';
 // Notes faqat o'qish uchun: qo'lda yozilmaydi, shuning uchun qator formati doim bir xil va hisob adashmaydi.
 // Xato qatorni o'chirish: qator ustiga bir marta bosiladi -> yonida × chiqadi -> tasdiqlanadi.
 // To'g'ri summa keyin "+ Xodim" orqali qaytadan qo'shiladi.
-export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = false }: { tanlanganOy: string; ishchilar?: Ishchi[]; yopiq?: boolean }) {
+// tur="premiya" — Premiya daftari: xuddi shu ko'rinish va qoidalar, alohida joyda saqlanadi, summa oylikka QO'SHILADI.
+export default function AvansDaftari({
+  tanlanganOy,
+  ishchilar = [],
+  yopiq = false,
+  tur = 'avans'
+}: {
+  tanlanganOy: string;
+  ishchilar?: Ishchi[];
+  yopiq?: boolean;
+  tur?: 'avans' | 'premiya';
+}) {
   const [matn, setMatn] = useState('');
   const [bugunSana, setBugunSana] = useState('');
   // Bosilgan qator (yonida × ko'rinadi): qaysi oy, matndagi tartib raqami va qatorning o'zi
@@ -28,7 +39,8 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
   const [izoh, setIzoh] = useState('');
   const [xato, setXato] = useState('');
 
-  const xotiraKaliti = `zavod_eslatmalar_${tanlanganOy}`;
+  const xotiraKaliti = tur === 'premiya' ? `zavod_premiyalar_${tanlanganOy}` : `zavod_eslatmalar_${tanlanganOy}`;
+  const nomi = tur === 'premiya' ? 'Premiya' : 'Avans';
 
   // Boshqa qurilmada yozilgan avans kelsa — darhol ko'rsatamiz (birlashtirilgan matn shu qurilmadagi yozuvlarni ham o'z ichiga oladi)
   useXotiraYangilanishi(
@@ -170,7 +182,7 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
     <div className="space-y-4">
       <ZiddiyatOgohlantirish tur="avans" kalit={xotiraKaliti} />
 
-      <Korsatkich ixcham nomi="Oy jami avans" qiymat={pulFormat(oyJami)} birlik="so'm" />
+      <Korsatkich ixcham nomi={`Oy jami ${nomi.toLowerCase()}`} qiymat={pulFormat(oyJami)} birlik="so'm" />
 
       {noaniqSoni > 0 && (
         <Ogohlantirish tur="xato">
@@ -246,7 +258,7 @@ export default function AvansDaftari({ tanlanganOy, ishchilar = [], yopiq = fals
         yopish={oynaniYopish}
         sarlavha={
           <>
-            Avans qo‘shish <span className="ml-1 text-sm font-normal text-matn-3">{yozuvSanasi}</span>
+            {nomi} qo‘shish <span className="ml-1 text-sm font-normal text-matn-3">{yozuvSanasi}</span>
           </>
         }
         amallar={

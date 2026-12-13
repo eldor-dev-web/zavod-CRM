@@ -41,6 +41,7 @@ export const KALIT = {
   brakMeyyori: 'zavod_brak_meyyori',
   brakJadvali: (oy: string) => `zavod_brak_jadval_${oy}`, // eski qo'lda yoziladigan brak jadvali: endi o'qilmaydi va yozilmaydi
   eslatmalar: (oy: string) => `zavod_eslatmalar_${oy}`,
+  premiyalar: (oy: string) => `zavod_premiyalar_${oy}`, // Premiya daftari: avans bilan bir xil qatorlar, lekin oylikka QO'SHILADI
   sozlamaTarixi: 'zavod_sozlamalar_tarixi'
 } as const;
 
@@ -287,6 +288,14 @@ export function avansOchirishXatosi(ishchi: Ishchi, eslatmalar: string, ismlar: 
   const ism = String(ishchi.ism ?? '').trim();
   if (!ism || avansYigindisi(eslatmalar, ism, ismlar) <= 0) return null;
   return `«${ism}» bu oyda avans olgan — o'chirib bo'lmaydi. Yangi oyga o'tgach, yangi oy ro'yxatidan o'chiring.`;
+}
+
+// Premiya ham xuddi shunday: shu oyda premiya olgan xodim o'chirilmaydi (premiya qatori egasiz qolmasin).
+// premiyalar — shu oy Premiya daftari (qatorlar avansdagi bilan bir xil formatda).
+export function premiyaOchirishXatosi(ishchi: Ishchi, premiyalar: string, ismlar: string[]): string | null {
+  const ism = String(ishchi.ism ?? '').trim();
+  if (!ism || avansYigindisi(premiyalar, ism, ismlar) <= 0) return null;
+  return `«${ism}» bu oyda premiya olgan — o'chirib bo'lmaydi. Yangi oyga o'tgach, yangi oy ro'yxatidan o'chiring.`;
 }
 
 // --- BRAK: jadvaldagi metrlar (kechirim me'yori rulon kiritilganda allaqachon hisobga olingan) ---
@@ -599,6 +608,8 @@ export type OylikManbalari = {
   brakJadvali: BrakJadvali;
   brakStavkalari: BrakStavkalari;
   eslatmalar: string;
+  // Premiya daftari (avans bilan bir xil qatorlar, summa oylikka qo'shiladi). Berilmasa — premiya 0
+  premiyalar?: string;
   // Shu oyning barcha ishchilari ismlari: avans qatori kimga tegishli ekanini aniq topish uchun
   // ("Ali Valiyev — 200,000" faqat Ali Valiyevga, "Ali"ga emas)
   ismlar?: string[];
@@ -631,7 +642,8 @@ export type OylikNatija = {
   brakLux: number;
   brakJarima: number;
   avans: number;
-  sof: number; // qo'lga tegadigan: hisoblangan - brak - avans
+  premiya: number;
+  sof: number; // qo'lga tegadigan: hisoblangan + premiya - brak - avans
 };
 
 export function ishchiOyligi(ishchi: Ishchi, oy: string, m: OylikManbalari): OylikNatija {
@@ -662,6 +674,8 @@ export function ishchiOyligi(ishchi: Ishchi, oy: string, m: OylikManbalari): Oyl
   const hisoblangan = asosiy + qoshimcha;
   const brak = brakHisobi(ishchi.id, oy, m.brakJadvali, m.brakStavkalari);
   const avans = avansYigindisi(m.eslatmalar, String(ishchi.ism ?? ''), m.ismlar);
+  // Premiya qatorlari avansdagi qoidalar bilan o'qiladi (birinchi summa, qator egasi — summadan oldingi ism)
+  const premiya = avansYigindisi(m.premiyalar ?? '', String(ishchi.ism ?? ''), m.ismlar);
 
   return {
     lavozim,
@@ -679,6 +693,7 @@ export function ishchiOyligi(ishchi: Ishchi, oy: string, m: OylikManbalari): Oyl
     brakLux: brak.lux,
     brakJarima: brak.jarima,
     avans,
-    sof: hisoblangan - brak.jarima - avans
+    premiya,
+    sof: hisoblangan + premiya - brak.jarima - avans
   };
 }

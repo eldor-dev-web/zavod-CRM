@@ -52,6 +52,17 @@ async function telegramXabarYuborish(token: string, chatId: number | string, tex
 const OY_NOMLARI = ['yanvar', 'fevral', 'mart', 'aprel', 'may', 'iyun', 'iyul', 'avgust', 'sentabr', 'oktabr', 'noyabr', 'dekabr'];
 const oyNomi = (oy: string) => OY_NOMLARI[Number(oy.slice(5, 7)) - 1] || oy;
 
+// Avans yoki premiya daftaridan shu xodimning izoh yozilgan qatorlari: "    ↳ 10-dekabr, 500 000 — izoh"
+function izohliQatorlar(matn: string, ism: string, ismlar?: string[]): string[] {
+  return avansQatorlari(matn, ism, ismlar)
+    .filter((a) => a.izoh)
+    .map((a) => {
+      const [kun, oyRaqami] = a.sana.split('.').map(Number);
+      const sana = kun && oyRaqami ? `${kun}-${OY_NOMLARI[oyRaqami - 1] || ''}, ` : '';
+      return `    ↳ <i>${sana}${pulFormat(a.summa)} — ${htmlXavfsiz(a.izoh)}</i>`;
+    });
+}
+
 // Hisobot matni (faqat 0 dan katta qatorlar chiqadi)
 async function hisobotMatni(ishchi: Ishchi, oy: string) {
   const manbalar = await oylikManbalari(oy);
@@ -72,6 +83,11 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
   // Faqat operator kunlaridagi moshina hisoblanadi
   if (o.hisobMoshina > 0) qatorlar.push(`• <b>Qo'shimcha moshina:</b> ${o.hisobMoshina} ta`);
   if (o.hisoblangan > 0) qatorlar.push(`• <b>Hisoblangan:</b> ${pulFormat(o.hisoblangan)} UZS`);
+  // Premiya — oylikka qo'shiladi; ostida izoh yozilgan premiyalar (avansdagi kabi)
+  if (o.premiya > 0) {
+    qatorlar.push(`• <b>Premiya:</b> +${pulFormat(o.premiya)} UZS`);
+    izohliQatorlar(manbalar.premiyalar ?? '', String(ishchi.ism ?? ''), manbalar.ismlar).forEach((q) => qatorlar.push(q));
+  }
   if (o.brakJarima > 0) {
     // Metrlar aniq son ko'rinishida (0,1 + 0,2 = "0,3", kompyuter shovqinisiz) — sahifa va PDF bilan bir xil
     const metrlar = [o.brakIgna > 0 ? `igna ${aniqSon(o.brakIgna)} m` : '', o.brakLux > 0 ? `lux ${aniqSon(o.brakLux)} m` : '']
@@ -82,13 +98,7 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
   if (o.avans > 0) {
     qatorlar.push(`• <b>Olingan avans:</b> -${pulFormat(o.avans)} UZS`);
     // Ostida: faqat izoh yozilgan avanslar (nima uchun olingani), sanasi va summasi bilan
-    avansQatorlari(manbalar.eslatmalar, String(ishchi.ism ?? ''), manbalar.ismlar)
-      .filter((a) => a.izoh)
-      .forEach((a) => {
-        const [kun, oyRaqami] = a.sana.split('.').map(Number);
-        const sana = kun && oyRaqami ? `${kun}-${OY_NOMLARI[oyRaqami - 1] || ''}, ` : '';
-        qatorlar.push(`    ↳ <i>${sana}${pulFormat(a.summa)} — ${htmlXavfsiz(a.izoh)}</i>`);
-      });
+    izohliQatorlar(manbalar.eslatmalar, String(ishchi.ism ?? ''), manbalar.ismlar).forEach((q) => qatorlar.push(q));
   }
   qatorlar.push('', `💵 <b>Qo'lga tegadi: ${pulFormat(o.sof)} UZS</b>`);
   // Bot o'tgan oyni oy yopilishidan oldin ko'rsatadi: admin shu kunlarda tuzatsa, yakuniy raqam boshqacha bo'lishi mumkin

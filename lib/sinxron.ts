@@ -426,6 +426,7 @@ export function kalitNomi(kalit: string): string {
   const oy = kalit.match(/(\d{4})-(\d{2})$/);
   const oyM = oy ? ` (${oy[2]}.${oy[1]})` : '';
   if (kalit.startsWith('zavod_eslatmalar_')) return `Avans daftari${oyM}`;
+  if (kalit.startsWith('zavod_premiyalar_')) return `Premiya${oyM}`;
   if (kalit.startsWith('zavod_ishchilar_')) return `Ishchilar ro'yxati${oyM}`;
   if (kalit.startsWith('zavod_moshina_')) return 'Texnik xizmat';
   if (kalit.startsWith('zavod_brak_')) return `Braklar sozlamasi${oyM}`;

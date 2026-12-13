@@ -19,7 +19,7 @@ export function oyYopilganmi(oy: string, bugun: string): boolean {
 
 // Oyga bog'liq xotira kalitlari: qaysi oyga tegishli
 export function kalitOyi(kalit: string): string | null {
-  const m = kalit.match(/^zavod_(?:ishchilar|brak_jadval|brak_ismlar|eslatmalar|eslatmalar_tarixi)_(\d{4}-\d{2})$/);
+  const m = kalit.match(/^zavod_(?:ishchilar|brak_jadval|brak_ismlar|eslatmalar|eslatmalar_tarixi|premiyalar)_(\d{4}-\d{2})$/);
   return m ? m[1] : null;
 }
 

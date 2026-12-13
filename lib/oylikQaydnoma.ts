@@ -106,6 +106,7 @@ export type QaydnomaQatori = {
   hisoblangan: number;
   brak: number; // brak jarimasi, so'm
   avans: number;
+  premiya: number; // Premiya daftaridan (oylikka qo'shiladi)
   sof: number; // qo'lga tegadi — kassadan beriladigan pul (qarzdorga 0)
   qarz: number; // avans va brak jarimasi ishlagan pulidan ko'p bo'lsa — farqi (keyingi oyga o'z-o'zidan o'tmaydi)
   lavozimTopilmadi: boolean; // lavozimi sozlamalarda yo'q — o'sha kunlar 0 so'm (qizil)
@@ -119,6 +120,7 @@ export type QaydnomaJamlari = {
   hisoblangan: number;
   brak: number;
   avans: number;
+  premiya: number;
   sof: number; // kassadan haqiqatda beriladigan pul (qarzdorlar 0 deb olinadi)
   qarz: number; // qarzdorlarning jami qarzi
   qarzdorlar: number;
@@ -147,13 +149,13 @@ export function hisobIzohi(o: OylikNatija, moshinaNarxi: number): string | null 
 export async function qaydnomaMalumoti(oy: string): Promise<{ qatorlar: QaydnomaQatori[]; jami: QaydnomaJamlari }> {
   const [ishchilar, manbalar] = await Promise.all([oyIshchilari(oy), oylikManbalari(oy)]);
   const qatorlar: QaydnomaQatori[] = [];
-  const jami: QaydnomaJamlari = { ishchilar: 0, kun: 0, moshina: 0, hisoblangan: 0, brak: 0, avans: 0, sof: 0, qarz: 0, qarzdorlar: 0, igna: 0, lux: 0 };
+  const jami: QaydnomaJamlari = { ishchilar: 0, kun: 0, moshina: 0, hisoblangan: 0, brak: 0, avans: 0, premiya: 0, sof: 0, qarz: 0, qarzdorlar: 0, igna: 0, lux: 0 };
 
   for (const ishchi of ishchilar) {
     const o = ishchiOyligi(ishchi, oy, manbalar);
-    // Ishlagan kuni ham, puli ham, avansi ham, brak jarimasi ham yo'q ishchi ro'yxatga kirmaydi.
+    // Ishlagan kuni ham, puli ham, avansi ham, premiyasi ham, brak jarimasi ham yo'q ishchi ro'yxatga kirmaydi.
     // Kun ishlagan, lekin lavozimi sozlamalarda yo'q (0 so'm) ishchi KIRADI — qizil bilan, ko'rinib tursin.
-    if (o.jamiKun === 0 && o.hisoblangan === 0 && o.avans === 0 && o.brakJarima === 0) continue;
+    if (o.jamiKun === 0 && o.hisoblangan === 0 && o.avans === 0 && o.premiya === 0 && o.brakJarima === 0) continue;
     qatorlar.push({
       ism: String(ishchi.ism ?? '').trim(),
       lavozim: o.lavozim || 'Xodim',
@@ -163,6 +165,7 @@ export async function qaydnomaMalumoti(oy: string): Promise<{ qatorlar: Qaydnoma
       hisoblangan: o.hisoblangan,
       brak: o.brakJarima,
       avans: o.avans,
+      premiya: o.premiya,
       // Qo'lga tegadi minus bo'lsa — xodimga pul berilmaydi (0), farqi qarz bo'lib alohida ko'rsatiladi
       sof: Math.max(0, o.sof),
       qarz: o.sof < 0 ? -o.sof : 0,
@@ -174,6 +177,7 @@ export async function qaydnomaMalumoti(oy: string): Promise<{ qatorlar: Qaydnoma
     jami.hisoblangan += o.hisoblangan;
     jami.brak += o.brakJarima;
     jami.avans += o.avans;
+    jami.premiya += o.premiya;
     // "Qo'lga beriladi" — kassadan haqiqatda chiqadigan pul: minus summa boshqalarnikidan ayrilmaydi
     jami.sof += Math.max(0, o.sof);
     if (o.sof < 0) {
@@ -224,15 +228,16 @@ const CHAP = 36;
 const ONG = 806;
 const USTUNLAR: { nom: string; x: number; w: number; ong?: boolean }[] = [
   { nom: 'T/r', x: 36, w: 24 },
-  { nom: 'F.I.Sh', x: 60, w: 160 },
-  { nom: 'Lavozim', x: 220, w: 90 },
-  { nom: 'Kun', x: 310, w: 36, ong: true },
-  { nom: 'Moshina', x: 346, w: 46, ong: true },
-  { nom: 'Hisoblangan', x: 392, w: 86, ong: true },
-  { nom: 'Brak', x: 478, w: 70, ong: true },
-  { nom: 'Avans', x: 548, w: 80, ong: true },
-  { nom: "Qo'lga tegadi", x: 628, w: 92, ong: true },
-  { nom: 'Imzo', x: 720, w: 86 }
+  { nom: 'F.I.Sh', x: 60, w: 132 },
+  { nom: 'Lavozim', x: 192, w: 94 },
+  { nom: 'Kun', x: 286, w: 34, ong: true },
+  { nom: 'Moshina', x: 320, w: 46, ong: true },
+  { nom: 'Hisoblangan', x: 366, w: 78, ong: true },
+  { nom: 'Premiya', x: 444, w: 74, ong: true },
+  { nom: 'Brak', x: 518, w: 66, ong: true },
+  { nom: 'Avans', x: 584, w: 74, ong: true },
+  { nom: "Qo'lga tegadi", x: 658, w: 80, ong: true },
+  { nom: 'Imzo', x: 738, w: 68 }
 ];
 const QATOR = 18;
 const IZOH_QATORI = 13; // qator ostidagi hisob izohi
@@ -297,14 +302,15 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   // Oy hali yopilmagan — bu PDF bo'yicha oylik to'lanmasin
   if (o.oraliq) s.matn(ONG, 54, "Oraliq hisob - oy hali yopilmagan, raqamlar o'zgarishi mumkin", { olcham: 9, qalin: true, rang: QIZIL, ong: true });
 
-  // 2. UMUMIY RAQAMLAR (4 ta)
+  // 2. UMUMIY RAQAMLAR (5 ta)
   const kartalar: { nom: string; qiymat: string; yashil?: boolean }[] = [
     { nom: 'Ishchilar', qiymat: `${o.jami.ishchilar} nafar` },
     { nom: "Hisoblangan, so'm", qiymat: pulFormat(o.jami.hisoblangan) },
+    { nom: "Premiya, so'm", qiymat: pulFormat(o.jami.premiya) },
     { nom: "Ushlanma (brak + avans), so'm", qiymat: pulFormat(o.jami.brak + o.jami.avans) },
     { nom: "Qo'lga beriladi, so'm", qiymat: pulFormat(o.jami.sof), yashil: true }
   ];
-  const kartaW = (ONG - CHAP - 30) / 4;
+  const kartaW = (ONG - CHAP - 10 * (kartalar.length - 1)) / kartalar.length;
   kartalar.forEach((k, i) => {
     const x = CHAP + i * (kartaW + 10);
     s.tortburchak(x, 62, kartaW, 46, k.yashil ? [0.9, 0.965, 0.92] : [0.955, 0.96, 0.97]);
@@ -331,9 +337,10 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
     katak(USTUNLAR[3], asos, String(q.kun));
     katak(USTUNLAR[4], asos, q.moshina === null ? '-' : String(q.moshina));
     katak(USTUNLAR[5], asos, pulFormat(q.hisoblangan));
-    katak(USTUNLAR[6], asos, q.brak > 0 ? pulFormat(q.brak) : '-', { rang: q.brak > 0 ? undefined : OCH_KULRANG });
-    katak(USTUNLAR[7], asos, q.avans > 0 ? pulFormat(q.avans) : '-', { rang: q.avans > 0 ? undefined : OCH_KULRANG });
-    katak(USTUNLAR[8], asos, pulFormat(q.sof), { qalin: true });
+    katak(USTUNLAR[6], asos, q.premiya > 0 ? pulFormat(q.premiya) : '-', { rang: q.premiya > 0 ? undefined : OCH_KULRANG });
+    katak(USTUNLAR[7], asos, q.brak > 0 ? pulFormat(q.brak) : '-', { rang: q.brak > 0 ? undefined : OCH_KULRANG });
+    katak(USTUNLAR[8], asos, q.avans > 0 ? pulFormat(q.avans) : '-', { rang: q.avans > 0 ? undefined : OCH_KULRANG });
+    katak(USTUNLAR[9], asos, pulFormat(q.sof), { qalin: true });
     y += QATOR;
     // Qator ostidagi izohlar (qarz; oy ichida lavozim o'zgargan / lavozimi sozlamalarda yo'q) — F.I.Sh ustunidan o'ngga, kichik
     izohlar.forEach((z) => {
@@ -353,13 +360,14 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
   katak(USTUNLAR[3], ja, sonFormat(o.jami.kun), { qalin: true });
   katak(USTUNLAR[4], ja, sonFormat(o.jami.moshina), { qalin: true });
   katak(USTUNLAR[5], ja, pulFormat(o.jami.hisoblangan), { qalin: true });
-  katak(USTUNLAR[6], ja, pulFormat(o.jami.brak), { qalin: true });
-  katak(USTUNLAR[7], ja, pulFormat(o.jami.avans), { qalin: true });
-  katak(USTUNLAR[8], ja, pulFormat(o.jami.sof), { qalin: true });
+  katak(USTUNLAR[6], ja, pulFormat(o.jami.premiya), { qalin: true });
+  katak(USTUNLAR[7], ja, pulFormat(o.jami.brak), { qalin: true });
+  katak(USTUNLAR[8], ja, pulFormat(o.jami.avans), { qalin: true });
+  katak(USTUNLAR[9], ja, pulFormat(o.jami.sof), { qalin: true });
   y += 22;
   jadvalniYopish();
 
-  // Qarzdorlar: ularning qarzi "Qo'lga beriladi"ga kirmagan (Hisoblangan - Ushlanma = Qo'lga beriladi - Qarz)
+  // Qarzdorlar: ularning qarzi "Qo'lga beriladi"ga kirmagan (Hisoblangan + Premiya - Ushlanma = Qo'lga beriladi - Qarz)
   if (o.jami.qarzdorlar > 0) {
     if (y + 20 > PASTKI_CHEGARA) yangiBet(false);
     const matn = `Qarzdorlar: ${o.jami.qarzdorlar} xodim, jami qarz ${pulFormat(o.jami.qarz)} so'm - "Qo'lga beriladi"ga kirmagan`;
@@ -382,6 +390,7 @@ export function qaydnomaChizish(o: QaydnomaChizmasi): Uint8Array {
     const b = o.jami;
     const qatorlar: { nom: string; oldin: number; hozir: number; f: (x: number) => string; rangli: boolean }[] = [
       { nom: "Hisoblangan oylik, so'm", oldin: a.hisoblangan, hozir: b.hisoblangan, f: pulFormat, rangli: false },
+      { nom: "Premiya, so'm", oldin: a.premiya, hozir: b.premiya, f: pulFormat, rangli: false },
       { nom: 'Igna brak, metr', oldin: a.igna, hozir: b.igna, f: metrFormat, rangli: true },
       { nom: 'Lux brak, metr', oldin: a.lux, hozir: b.lux, f: metrFormat, rangli: true },
       { nom: "Brak jarimasi, so'm", oldin: a.brak, hozir: b.brak, f: pulFormat, rangli: true }

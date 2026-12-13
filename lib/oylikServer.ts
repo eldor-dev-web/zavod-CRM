@@ -94,7 +94,7 @@ export async function oyIshchilariniTaminlash(oy: string): Promise<{ holat: 'old
 
 // Oylik hisobi uchun hamma ma'lumot. Birortasi o'qilmasa — XATO (hammasi o'qilmaguncha hisoblanmaydi).
 export async function oylikManbalari(oy: string): Promise<OylikManbalari> {
-  const [davomat, lavozimlar, qoshimcha, brakJadvali, brakStavkalari, eslatmalar, tarix, ishchilar] = await Promise.all([
+  const [davomat, lavozimlar, qoshimcha, brakJadvali, brakStavkalari, eslatmalar, premiyalar, tarix, ishchilar] = await Promise.all([
     oyDavomati(oy), // davomat har oy alohida (lib/davomatServer.ts)
     qatiyOlish(KALIT.lavozimlar, STANDART_LAVOZIMLAR),
     qatiyOlish<unknown>(KALIT.operatorQoshimcha, STANDART_OPERATOR_QOSHIMCHA),
@@ -103,6 +103,8 @@ export async function oylikManbalari(oy: string): Promise<OylikManbalari> {
     qatiyOlish(KALIT.brakStavkalari, STANDART_BRAK_STAVKALARI),
     // Avans daftari bazada oddiy matn (JSON emas) — matnOchish bilan o'qiladi
     prisma.tizimXotira.findUnique({ where: { kalit: KALIT.eslatmalar(oy) } }).then((q) => matnOchish(q?.qiymat)),
+    // Premiya daftari — xuddi shunday oddiy matn
+    prisma.tizimXotira.findUnique({ where: { kalit: KALIT.premiyalar(oy) } }).then((q) => matnOchish(q?.qiymat)),
     qatiyOlish<SozlamaTarixi>(KALIT.sozlamaTarixi, {}),
     oyIshchilari(oy)
   ]);
@@ -121,6 +123,7 @@ export async function oylikManbalari(oy: string): Promise<OylikManbalari> {
     ...oySozlama,
     brakJadvali,
     eslatmalar: String(eslatmalar ?? ''),
+    premiyalar: String(premiyalar ?? ''),
     ismlar: ishchilar.map((i) => String(i.ism ?? '').trim()).filter(Boolean)
   };
 }

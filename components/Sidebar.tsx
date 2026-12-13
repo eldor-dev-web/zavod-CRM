@@ -18,7 +18,7 @@ const MENYU_GURUHLARI: { nomi: string; bandlar: MenyuBandi[] }[] = [
       { nomi: "Jo'natmalar", manzil: '/jonatmalar', ruxsat: ['admin'], ikonka: 'hujjat' },
       { nomi: 'Braklar hisobi', manzil: '/braklar', ruxsat: ['admin', 'master'], ikonka: 'ogohlantirish' },
       { nomi: 'Ishchilar va oylik', manzil: '/ishchilar', ruxsat: ['admin', 'master'], ikonka: 'ishchilar' },
-      { nomi: 'Avans daftari', manzil: '/avans-daftari', ruxsat: ['admin'], ikonka: 'avans' }
+      { nomi: 'Avans va premiya', manzil: '/avans-daftari', ruxsat: ['admin'], ikonka: 'avans' }
     ]
   },
   {
