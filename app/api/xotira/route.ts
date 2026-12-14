@@ -26,7 +26,6 @@ import {
 import { oyDavomati } from '@/lib/davomatServer';
 import { boshliqniOqish } from '@/lib/oylikQaydnoma';
 import { URINISH_PREFIKSI } from '@/lib/kirishCheklovi';
-import { BRENDLAR_KALITI } from '@/lib/brendlar';
 
 // Bu kalitlarni faqat admin o'zgartira oladi (Sozlamalar sahifasi)
 const FAQAT_ADMIN_KALITLAR = [
@@ -59,8 +58,6 @@ function yozishgaRuxsat(rol: Rol, kalit: string) {
   if (FAQAT_ADMIN_PREFIKSLAR.some((p) => kalit.startsWith(p))) return rol === 'admin';
   if (ADMIN_MASTER_PREFIKSLAR.some((p) => kalit.startsWith(p))) return rol === 'admin' || rol === 'master';
   if (kalit.startsWith(KOCHIRISH_BELGISI_PREFIKSI)) return rol !== 'mexanik';
-  // Brendlar ro'yxati (Rulonlar → Brend): admin va master qo'shadi va o'chiradi
-  if (kalit === BRENDLAR_KALITI) return rol === 'admin' || rol === 'master';
   return false;
 }
 
