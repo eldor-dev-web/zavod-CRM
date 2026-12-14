@@ -144,13 +144,23 @@ type Karta = {
 };
 type Rulon = { moshinaId: string; kg: number | null; vaqt: string | null; tartibRaqam: number };
 
+// Bazadan yengil ro'yxat sharti: brendida birinchi so'zi va lotida shu raqam bor kartalar (faqat shu zakaz kartalari keladi —
+// yillar o'tib ham eski zakazlar yuklanmaydi). Lot "ichida bor": "20", "020" topiladi; "120" kabilarni aniq solishtirish tashlaydi.
+const kartaSharti = (brend: unknown, lot: unknown) => {
+  const lk = lotKaliti(lot);
+  return {
+    brend: { contains: brendNomi(brend).split(' ')[0], mode: 'insensitive' as const },
+    ...(/^\d+$/.test(lk) ? { lot: { contains: lk } } : {})
+  };
+};
+
 async function zakazKartalari(brend: string, moshinalar: number[], lot: string) {
-  // Avval yengil ro'yxat (raqamida shu son bor, brendida birinchi so'zi bor kartalar), keyin aniq solishtirish:
+  // Avval yengil ro'yxat (raqamida shu son bor, brendida birinchi so'zi, lotida shu raqam bor kartalar), keyin aniq solishtirish:
   // moshina — raqami bo'yicha ("MK-12" = "12"), lot va brend — katta-kichik harf va bo'sh joysiz
   const hammasi: Karta[] = await prisma.moshina.findMany({
     where: {
       OR: moshinalar.map((n) => ({ raqam: { contains: String(n) } })),
-      brend: { contains: brendNomi(brend).split(' ')[0], mode: 'insensitive' }
+      ...kartaSharti(brend, lot)
     },
     select: { id: true, raqam: true, lot: true, brend: true, talimoti: true, ip: true, zakazTugadi: true, smena: { select: { sana: true, smenaTuri: true } } }
   });
@@ -358,13 +368,13 @@ export async function zakazlarRoyxati(): Promise<string[]> {
   }
   if (guruhlar.size === 0) return ["Hozir ishlanayotgan zakaz yo'q."];
 
-  // Bazadan: shu moshinalarning kartalari (brendining birinchi so'zi bo'yicha yengil ro'yxat), keyin 4 ma'lumot bo'yicha aniq
+  // Bazadan: shu moshinalarning kartalari (har zakazning brendi va loti bo'yicha yengil ro'yxat), keyin 4 ma'lumot bo'yicha aniq
   const royxat = [...guruhlar.values()];
   const hammasi: Karta[] = await prisma.moshina.findMany({
     where: {
       AND: [
         { OR: [...new Set(royxat.flatMap((g) => g.moshinalar))].map((n) => ({ raqam: { contains: String(n) } })) },
-        { OR: [...new Set(royxat.map((g) => brendNomi(g.namuna.brend).split(' ')[0]))].map((b) => ({ brend: { contains: b, mode: 'insensitive' as const } })) }
+        { OR: royxat.map((g) => kartaSharti(g.namuna.brend, g.namuna.lot)) }
       ]
     },
     select: { id: true, raqam: true, lot: true, brend: true, talimoti: true, ip: true, zakazTugadi: true, smena: { select: { sana: true, smenaTuri: true } } }
