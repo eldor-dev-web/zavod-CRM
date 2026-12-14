@@ -9,7 +9,7 @@
 // faqat hajmlarni saqlaydi (zavod_zakaz_hajmlari; saytdan yozib bo'lmaydi — /api/xotira ruxsat ro'yxatida yo'q).
 // ============================================================
 import prisma from '@/lib/prisma';
-import { aniqSon, jsonOchish } from '@/lib/hisob';
+import { aniqSon, jsonOchish, lotTozalash } from '@/lib/hisob';
 import { moshinaNomi, moshinaRaqami } from '@/lib/moshina';
 import { birXilSmena, smenaTartibi, tungimi } from '@/lib/smena';
 import { joriySmena } from '@/lib/joriySmena';
@@ -31,8 +31,12 @@ export type ZakazBuyrugi =
 export const ZAKAZ_NAMUNA =
   'Zakaz hisobi: <code>Saf, MK-12-14, lot-20</code>\nHajm: <code>Saf, lot-20, hajm 450 ta</code> (yoki <code>9000 kg</code>)';
 
-// Lot: bo'sh joy, chiziqcha va katta-kichik harf farq qilmaydi ("A-30" = "a-30" = "A 30")
-export const lotKaliti = (lot: unknown) => String(lot ?? '').toLowerCase().replace(/[\s-]+/g, '');
+// Lot: kartadagi kabi faqat raqami olinadi (lib/hisob.ts lotTozalash) va son sifatida solishtiriladi:
+// "20" = "020" = "Lot-20" (oldin harf bilan yozilgan kartalar ham topiladi). Raqamsiz eski lot — harflari bilan.
+export const lotKaliti = (lot: unknown) => {
+  const raqam = lotTozalash(lot);
+  return raqam ? raqam.replace(/^0+(?=\d)/, '') : String(lot ?? '').toLowerCase().replace(/[\s-]+/g, '');
+};
 // Brend: katta-kichik harf va ortiqcha bo'sh joy farq qilmaydi ("SAF " = "Saf")
 const brendNomi = (b: unknown) => String(b ?? '').replace(/\s+/g, ' ').trim();
 export const brendKaliti = (b: unknown) => brendNomi(b).toLowerCase();
@@ -235,9 +239,11 @@ async function zakazHisoboti(brend: string, moshinalar: number[], lot: string): 
       ? `🟢 Ishlanmoqda: ${ishlanayotgan.map(moshinaNomi).join(', ')} — oxirgi rulon ${kunMatni(oxirgiKarta.smena.sana)}${oxirgiRulon?.vaqt ? ` ${html(oxirgiRulon.vaqt)}` : ''}`
       : `⚪ Hozir ishlanmayapti — oxirgi rulon: ${kunMatni(oxirgiKarta.smena.sana)}, ${tungimi(oxirgiKarta.smena.smenaTuri) ? 'tungi' : 'kunduzgi'} (${moshinaNomi(moshinaRaqami(oxirgiKarta.raqam) as number)})`;
 
-  // Brend, lot, Talimoti, IP — davrdagi eng oxirgi kartadagi to'ldirilgan qiymat
+  // Brend, lot, IP — davrdagi eng oxirgi kartadagi to'ldirilgan qiymat
   const oxirgiQiymat = (f: 'brend' | 'talimoti' | 'ip' | 'lot') => [...tartibli].reverse().map((k) => String(k[f] ?? '').trim()).find(Boolean) ?? '';
-  const talimoti = oxirgiQiymat('talimoti');
+  // Talimoti — faqat hamma kartalarda bir xil bo'lsa (bo'shlari hisobga olinmaydi; katta-kichik harf va bo'sh joy farq qilmaydi)
+  const talimotilar = new Set(tartibli.map((k) => String(k.talimoti ?? '').replace(/\s+/g, ' ').trim().toLowerCase()).filter(Boolean));
+  const talimoti = talimotilar.size === 1 ? oxirgiQiymat('talimoti') : '';
   const ip = oxirgiQiymat('ip');
   const sarlavha = `📦 ${html(brendNomi(oxirgiQiymat('brend') || brend))} · Lot ${html(oxirgiQiymat('lot') || lot)} · ${moshinaRoyxati}`;
   const tolalar = [talimoti ? `Talimoti: ${html(talimoti)}` : '', ip ? `IP: ${html(ip)}` : ''].filter(Boolean).join(' · ');

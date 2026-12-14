@@ -12,6 +12,7 @@ import {
   type SmenaHolati,
   type SmenaRulon
 } from '@/lib/smenaBirlashtirish';
+import { brendTozalash, lotTozalash } from '@/lib/hisob';
 
 // Rulon nuqsonlari bazada alohida ustunlarda
 const NUQSON_USTUNLARI = {
@@ -106,9 +107,10 @@ export async function smenaniSaqlash(
     const maydonlar = {
       raqam: m.raqam,
       talimoti: m.talimoti,
-      brend: m.brend,
+      // Lot — faqat raqam, brend — qat'iy yozuv (lib/hisob.ts): eski ilova boshqacha yuborsa ham bazaga toza qiymat tushadi
+      brend: brendTozalash(m.brend).trim(),
       ip: m.ip,
-      lot: m.lot,
+      lot: lotTozalash(m.lot),
       operator: m.operator,
       operatorId: m.operatorId,
       zakazTugadi: m.zakazTugadi

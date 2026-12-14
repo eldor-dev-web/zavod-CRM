@@ -270,6 +270,13 @@ export function moshinaQiymati(qiymat: unknown): number | '' {
   return /^\d$/.test(t) ? Number(t) : '';
 }
 
+// --- MOSHINA KARTASI: LOT VA BREND (Rulonlar bo'limi va server bir xil qoida bilan; bot ham shunga tayanadi) ---
+// Lot — faqat raqam: "L-20" -> "20"
+export const lotTozalash = (qiymat: unknown) => String(qiymat ?? '').replace(/\D/g, '');
+// Brend — faqat lotin harflari, raqam, bo'sh joy, chiziqcha va "&"; ketma-ket bo'sh joy — bitta.
+// (Boshida bo'sh joy bo'lmaydi; oxirgisi yozish paytida qoladi — so'zlar orasiga bo'sh joy qo'yish uchun; server saqlashda uni ham kesadi.)
+export const brendTozalash = (qiymat: unknown) => String(qiymat ?? '').replace(/[^A-Za-z0-9 &-]/g, '').replace(/ {2,}/g, ' ').replace(/^ /, '');
+
 // --- ISHLAGAN XODIMNI O'CHIRISH ---
 // Shu oyda davomati (kun belgisi yoki qo'shimcha moshina) bor xodim ro'yxatdan o'chirilmaydi: aks holda ishlagan kunlari
 // oylik hisobotidan (jadval, PDF, bot) tushib qoladi. Ketgan xodim 1-sanadan keyin yangi oy ro'yxatidan o'chiriladi.

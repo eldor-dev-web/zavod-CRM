@@ -1,6 +1,6 @@
 'use client';
 import React, { useState, useEffect, useRef } from 'react';
-import { aniqSon, faolIshchilar, kunLavozimi, lavozimOperatormi, metrTozalash } from '@/lib/hisob';
+import { aniqSon, brendTozalash, faolIshchilar, kunLavozimi, lavozimOperatormi, lotTozalash, metrTozalash } from '@/lib/hisob';
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentSana } from '@/lib/sana';
 import { MOSHINA_KALIT, MOSHINA_PREFIKSI, moshinaRaqami, moshinalarSoni } from '@/lib/moshina';
@@ -224,7 +224,8 @@ export default function ApparatCard({
     setRulonlar(yangiRulonlar);
   };
 
-  const haqiqiyRulonlar = rulonlar.filter((r: any) => String(r.kg || '').trim() !== '');
+  // Faqat 0 dan katta kg yozilgan rulonlar sanaladi — smena hisoboti va bot bilan bir xil ("0", "." sanalmaydi)
+  const haqiqiyRulonlar = rulonlar.filter((r: any) => parseFloat(String(r.kg ?? '')) > 0);
   const jamiKg = haqiqiyRulonlar.reduce((sum: number, r: any) => sum + (parseFloat(r.kg) || 0), 0);
 
   const infoOchiq = !readOnly && masterHuquqi;
@@ -396,11 +397,16 @@ export default function ApparatCard({
         ).map(([k, nom]) => (
           <label key={k} className="block min-w-0 rounded-boshqaruv bg-sirt-2 px-2 pt-1">
             <span className="block text-[11px] font-semibold text-matn-3">{nom}</span>
+            {/* Lot — faqat raqam; Brend — faqat lotin harflari, raqam, bo'sh joy, "-" va "&" (bot zakazni shular bo'yicha topadi) */}
             <input
               type="text"
+              inputMode={k === 'lot' ? 'numeric' : undefined}
               disabled={!infoOchiq}
               value={(info as any)[k]}
-              onChange={(e) => setInfo({ ...info, [k]: e.target.value })}
+              onChange={(e) => {
+                const v = e.target.value;
+                setInfo({ ...info, [k]: k === 'lot' ? lotTozalash(v) : k === 'brend' ? brendTozalash(v) : v });
+              }}
               className="w-full h-8 bg-transparent text-base md:text-sm font-semibold text-matn outline-none disabled:text-matn"
             />
           </label>
