@@ -6,7 +6,7 @@ import { adminChatimi, boshliqniUlash, oyToliqNomi, soralganQaydnoma } from '@/l
 import { telegramgaYuborish } from '@/lib/hisobot';
 import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
 import { OY_YOPILISH_KUNI } from '@/lib/oyQulfi';
-import { ZAKAZ_NAMUNA, zakazBuyrugi, zakazJavobi } from '@/lib/zakazHisobi';
+import { ZAKAZ_NAMUNA, zakazBuyrugi, zakazJavobi, zakazlarRoyxati } from '@/lib/zakazHisobi';
 
 // Raqam so'raydigan doimiy tugma (har safar bosib oylikni ko'rish mumkin)
 const RAQAM_TUGMASI = {
@@ -115,8 +115,9 @@ async function hisobotMatni(ishchi: Ishchi, oy: string) {
 // (lib/oylikQaydnoma.ts boshliqniUlash) va unda oylik PDF tugmalari doim turadi (istalgan kun, cheklovsiz).
 const OTGAN_OY_PDF = "📄 O'tgan oy PDF";
 const JORIY_OY_PDF = '📄 Joriy oy PDF';
+const ZAKAZLAR = '📦 Zakazlar';
 const ADMIN_TUGMALARI = {
-  keyboard: [[{ text: OTGAN_OY_PDF }, { text: JORIY_OY_PDF }]],
+  keyboard: [[{ text: OTGAN_OY_PDF }, { text: JORIY_OY_PDF }], [{ text: ZAKAZLAR }]],
   resize_keyboard: true,
   is_persistent: true
 };
@@ -153,6 +154,16 @@ async function adminZakazSorovi(token: string, chatId: number | string, matn: st
     await telegramXabarYuborish(token, chatId, await zakazJavobi(buyruq), ADMIN_TUGMALARI);
   } catch (err) {
     console.error('Bot: zakaz hisobini olib bo\'lmadi:', err);
+    await telegramXabarYuborish(token, chatId, 'Hozir ma\'lumotni olib bo\'lmadi, birozdan keyin urinib ko\'ring.', ADMIN_TUGMALARI);
+  }
+}
+
+// "📦 Zakazlar": hozirgi smenadagi hamma zakazlar (lib/zakazHisobi.ts zakazlarRoyxati; uzun bo'lsa — bir necha xabar)
+async function adminZakazlar(token: string, chatId: number | string) {
+  try {
+    for (const xabar of await zakazlarRoyxati()) await telegramXabarYuborish(token, chatId, xabar, ADMIN_TUGMALARI);
+  } catch (err) {
+    console.error('Bot: zakazlar ro\'yxatini olib bo\'lmadi:', err);
     await telegramXabarYuborish(token, chatId, 'Hozir ma\'lumotni olib bo\'lmadi, birozdan keyin urinib ko\'ring.', ADMIN_TUGMALARI);
   }
 }
@@ -338,10 +349,11 @@ export async function POST(req: Request) {
     const matn = String(message.text ?? '').trim();
 
     // ADMIN CHATI (raqami orqali tanilgan): oylik PDF tugmalari — istalgan kun, cheklovsiz;
-    // boshqa har qanday matn — zakaz hisobi ("12 125", "12 125 hajm 300 ta")
+    // "📦 Zakazlar" (yoki "zakazlar") — hamma zakazlar; boshqa har qanday matn — zakaz hisobi ("Saf, MK-12-14, lot-20")
     if (await adminChatimi(chatId)) {
       if (matn === OTGAN_OY_PDF) await adminPdfYuborish(token, chatId, hisobotOyi, bugun);
       else if (matn === JORIY_OY_PDF) await adminPdfYuborish(token, chatId, joriyOy, bugun);
+      else if (matn === ZAKAZLAR || matn.toLowerCase() === 'zakazlar') await adminZakazlar(token, chatId);
       else await adminZakazSorovi(token, chatId, matn);
       return NextResponse.json({ ok: true });
     }
