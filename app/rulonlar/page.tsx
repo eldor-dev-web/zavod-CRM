@@ -315,8 +315,8 @@ export default function RulonlarSahifasi() {
               <div
                 className={
                   tugagan
-                    ? 'bg-sirt-2/60 border border-dashed border-chiziq-2 rounded-karta overflow-hidden'
-                    : 'bg-sirt border border-chiziq rounded-karta overflow-hidden'
+                    ? 'bg-sirt-2/60 border border-dashed border-chiziq-2 rounded-karta'
+                    : 'bg-sirt border border-chiziq rounded-karta'
                 }
               >
                 <ApparatCard

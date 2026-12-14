@@ -7,6 +7,8 @@
 // Faqat 2 ta holat ogohlantiriladi (pul/xodim yo'qolmasligi uchun): avans qatori va xodim.
 // ============================================================
 
+import { BRENDLAR_KALITI, brendlarniBirlashtirish } from '@/lib/brendlar';
+
 export type Ziddiyat = { tur: 'avans' | 'xodim'; kalit: string; matn: string; tafsilot: string[] };
 export type BirlashNatija = { qiymat: string; ziddiyatlar: Ziddiyat[] };
 
@@ -198,6 +200,11 @@ export function birlashtir(kalit: string, asos: string | null, meniki: string, u
   // Avans va Premiya daftari — oddiy matn
   if (kalit.startsWith('zavod_eslatmalar_') || kalit.startsWith('zavod_premiyalar_')) {
     return { qiymat: matnUch(asos ?? '', meniki, ularniki, kalit, ziddiyatlar), ziddiyatlar };
+  }
+
+  // Brendlar ro'yxati — oddiy nomlar: ikkala qurilma qo'shganlari qoladi, birida o'chirilgani o'chadi
+  if (kalit === BRENDLAR_KALITI) {
+    return { qiymat: JSON.stringify(brendlarniBirlashtirish(asos, meniki, ularniki)), ziddiyatlar };
   }
 
   const a = ochish(asos);

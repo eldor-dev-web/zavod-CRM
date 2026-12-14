@@ -4,7 +4,8 @@ import { aniqSon, faolIshchilar, kunLavozimi, lavozimOperatormi, metrTozalash } 
 import { oyIshchilari } from '@/lib/mahalliyXotira';
 import { toshkentSana } from '@/lib/sana';
 import { MOSHINA_KALIT, MOSHINA_PREFIKSI, moshinaRaqami, moshinalarSoni } from '@/lib/moshina';
-import { Ikonka } from '@/components/ui';
+import { Ikonka, tasdiqla } from '@/components/ui';
+import { brendKaliti, brendlarniOqish, brendNomi, brendOchirish, brendQoshish } from '@/lib/brendlar';
 
 // Rulon chiqqan vaqt: qurilma qaysi vaqt zonasida bo'lishidan qat'i nazar Toshkent soati
 const toshkentSoati = () =>
@@ -69,6 +70,136 @@ function OperatorMaydoni({ qiymat, ozgartirish, tanlash, royxat, ochiq, yuklash,
                 {op.ism}
               </button>
             ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// Brend tanlash: faqat ro'yxatdagi brend (lib/brendlar.ts). Ro'yxatda yo'q bo'lsa — "+ Yangi brend" bilan qo'shiladi va tanlanadi.
+// Yonidagi × — brendni ro'yxatdan o'chirish; shu kartada tanlangan bo'lsa, shu kartadan ham olib tashlanadi
+// (boshqa kartalar va eski smenalardagi yozuv o'zgarmaydi).
+// Erkin matn saqlanmaydi: ro'yxatdan tanlamay chiqilsa — avvalgi brend qaytadi; maydon bo'shatilsa — brend olib tashlanadi.
+function BrendMaydoni({ qiymat, tanlash, ochiq, className }: { qiymat: string; tanlash: (b: string) => void; ochiq: boolean; className: string }) {
+  // Yozilayotgan matn (null — hech narsa yozilmagan, maydonda kartadagi brend turadi)
+  const [yozuv, setYozuv] = useState<string | null>(null);
+  const matn = yozuv ?? qiymat;
+  const [korinadi, setKorinadi] = useState(false);
+  const [royxat, setRoyxat] = useState<string[]>([]);
+  const ref = useRef<HTMLDivElement>(null);
+
+  const yopish = () => {
+    setKorinadi(false);
+    if (yozuv !== null && !yozuv.trim() && qiymat) tanlash('');
+    setYozuv(null);
+  };
+  useEffect(() => {
+    if (!korinadi) return;
+    const tashqari = (e: MouseEvent) => {
+      if (ref.current && !ref.current.contains(e.target as Node)) yopish();
+    };
+    document.addEventListener('mousedown', tashqari);
+    return () => document.removeEventListener('mousedown', tashqari);
+  });
+
+  const q = brendKaliti(matn);
+  const filtr = yozuv === null ? '' : q; // endigina ochilganda — hammasi
+  const mos = royxat.filter((b) => brendKaliti(b).includes(filtr)).sort((a, b) => a.localeCompare(b));
+  const bor = royxat.find((b) => brendKaliti(b) === q);
+  const tanla = (b: string) => {
+    tanlash(b);
+    setYozuv(null);
+    setKorinadi(false);
+    // Tanlangach maydondan chiqiladi: uzun nom boshidan ko'rinadi (telefonda "Defa…")
+    const input = ref.current?.querySelector('input');
+    input?.blur();
+    if (input) input.scrollLeft = 0;
+  };
+  const yangiQoshish = () => {
+    const nom = brendQoshish(matn);
+    setRoyxat(brendlarniOqish());
+    if (nom) tanla(nom);
+  };
+  const ochirish = async (b: string) => {
+    const ha = await tasdiqla({ sarlavha: `«${b}» brendini ro'yxatdan o'chirasizmi?`, tasdiqMatni: "O'chirish", xavfli: true });
+    if (!ha) return;
+    brendOchirish(b);
+    setRoyxat(brendlarniOqish());
+    // Shu kartada tanlangan brend bo'lsa — shu kartadan ham olib tashlanadi (boshqa kartalar va eski smenalar o'zgarmaydi)
+    if (brendKaliti(b) === brendKaliti(qiymat)) tanlash('');
+  };
+
+  return (
+    <div className="relative w-full" ref={ref}>
+      <input
+        type="text"
+        disabled={!ochiq}
+        value={matn}
+        autoComplete="off"
+        onChange={(e) => {
+          setYozuv(e.target.value);
+          setKorinadi(true);
+        }}
+        onFocus={(e) => {
+          if (!ochiq) return;
+          setYozuv(null);
+          setRoyxat(brendlarniOqish());
+          setKorinadi(true);
+          e.target.select();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') return yopish();
+          if (e.key !== 'Enter') return;
+          e.preventDefault();
+          if (!q) yopish();
+          else if (bor) tanla(bor);
+          else if (filtr && mos.length > 0) tanla(mos[0]);
+          else yangiQoshish();
+        }}
+        placeholder="Tanlang"
+        aria-label="Brend"
+        className={className}
+      />
+      {korinadi && ochiq && (
+        <div className="absolute z-50 top-full left-0 mt-1 w-56 bg-sirt border border-chiziq rounded-boshqaruv shadow-xl max-h-64 overflow-y-auto text-left py-1">
+          {mos.length === 0 && !q && <p className="px-3 py-2.5 text-sm text-matn-3">Hali brend yo‘q — nomini yozing</p>}
+          {mos.map((b) => {
+            const tanlangan = brendKaliti(b) === brendKaliti(qiymat);
+            return (
+              <div key={b} className={`flex items-center ${tanlangan ? 'bg-asosiy-och' : 'hover:bg-sirt-2'}`}>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => tanla(b)}
+                  className={`flex-1 min-w-0 flex items-center gap-2 px-3 py-2.5 text-sm font-medium ${tanlangan ? 'text-asosiy' : 'text-matn'}`}
+                >
+                  {tanlangan ? <Ikonka nom="tasdiq" className="w-4 h-4 shrink-0" /> : <span className="w-4 shrink-0" />}
+                  <span className="truncate">{b}</span>
+                </button>
+                <button
+                  type="button"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => ochirish(b)}
+                  aria-label={`${b} — ro'yxatdan o'chirish`}
+                  title="Ro'yxatdan o'chirish"
+                  className="mr-1 w-8 h-8 shrink-0 flex items-center justify-center rounded-boshqaruv text-matn-3 hover:text-xato hover:bg-xato-och"
+                >
+                  <Ikonka nom="yopish" className="w-4 h-4" />
+                </button>
+              </div>
+            );
+          })}
+          {q && !bor && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={yangiQoshish}
+              className="w-full flex items-center gap-2 px-3 py-2.5 text-sm font-semibold text-asosiy hover:bg-asosiy-och border-t border-chiziq"
+            >
+              <Ikonka nom="qoshish" className="w-4 h-4 shrink-0" />
+              <span className="truncate">Yangi brend: «{brendNomi(matn)}»</span>
+            </button>
           )}
         </div>
       )}
@@ -373,7 +504,7 @@ export default function ApparatCard({
         {menyu}
       </div>
 
-      {/* Operator (keng) + Brend + IP + Lot */}
+      {/* Operator (keng) + Brend (ro'yxatdan) + IP + Lot */}
       <div className="grid grid-cols-[1.5fr_1fr_1fr_1fr] gap-1.5 px-3 md:px-4 pt-2 pb-3">
         <label className="block min-w-0 rounded-boshqaruv bg-asosiy-och px-2 pt-1">
           <span className="block text-[11px] font-semibold text-asosiy">Operator</span>
@@ -387,9 +518,17 @@ export default function ApparatCard({
             className="w-full h-8 bg-transparent text-base md:text-sm font-semibold text-asosiy outline-none placeholder:text-indigo-300 dark:placeholder:text-indigo-400/60 placeholder:font-normal disabled:text-asosiy truncate"
           />
         </label>
+        <label className="block min-w-0 rounded-boshqaruv bg-sirt-2 px-2 pt-1">
+          <span className="block text-[11px] font-semibold text-matn-3">Brend</span>
+          <BrendMaydoni
+            qiymat={info.brend}
+            tanlash={(b) => setInfo((oldingi) => ({ ...oldingi, brend: b }))}
+            ochiq={infoOchiq}
+            className="w-full h-8 bg-transparent text-base md:text-sm font-semibold text-matn outline-none placeholder:text-matn-3 placeholder:font-normal disabled:text-matn truncate"
+          />
+        </label>
         {(
           [
-            ['brend', 'Brend'],
             ['ip', 'IP'],
             ['lot', 'Lot']
           ] as const
@@ -491,7 +630,7 @@ export default function ApparatCard({
       </table>
 
       {/* JAMI */}
-      <div className="flex items-center justify-between gap-3 px-3 md:px-4 py-2.5 bg-sirt-2/60">
+      <div className="flex items-center justify-between gap-3 px-3 md:px-4 py-2.5 bg-sirt-2/60 rounded-b-karta">
         <span className="text-xs font-semibold text-matn-3">{haqiqiyRulonlar.length} rulon</span>
         <span className="text-sm font-semibold text-matn-2">
           Jami: <span className="text-base font-bold text-yaxshi tabular-nums">{kgFormat(jamiKg)}</span> kg
