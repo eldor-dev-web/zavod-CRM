@@ -6,6 +6,7 @@ import { adminChatimi, boshliqniUlash, oyToliqNomi, soralganQaydnoma } from '@/l
 import { telegramgaYuborish } from '@/lib/hisobot';
 import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
 import { OY_YOPILISH_KUNI } from '@/lib/oyQulfi';
+import { ZAKAZ_NAMUNA, zakazBuyrugi, zakazJavobi } from '@/lib/zakazHisobi';
 
 // Raqam so'raydigan doimiy tugma (har safar bosib oylikni ko'rish mumkin)
 const RAQAM_TUGMASI = {
@@ -138,6 +139,21 @@ async function adminPdfYuborish(token: string, chatId: number | string, oy: stri
   } catch (err) {
     console.error('Bot: admin PDF tayyorlab bo\'lmadi:', err);
     await telegramXabarYuborish(token, chatId, 'Hozir PDF\'ni tayyorlab bo\'lmadi. Birozdan keyin qayta urinib ko\'ring.', ADMIN_TUGMALARI);
+  }
+}
+
+// Admin yozgan matn: zakaz hisobi (moshina + lot) yoki hajm (lib/zakazHisobi.ts). Tushunarsiz bo'lsa — namuna
+async function adminZakazSorovi(token: string, chatId: number | string, matn: string) {
+  const buyruq = zakazBuyrugi(matn);
+  if (!buyruq) {
+    await telegramXabarYuborish(token, chatId, ZAKAZ_NAMUNA, ADMIN_TUGMALARI);
+    return;
+  }
+  try {
+    await telegramXabarYuborish(token, chatId, await zakazJavobi(buyruq), ADMIN_TUGMALARI);
+  } catch (err) {
+    console.error('Bot: zakaz hisobini olib bo\'lmadi:', err);
+    await telegramXabarYuborish(token, chatId, 'Hozir ma\'lumotni olib bo\'lmadi, birozdan keyin urinib ko\'ring.', ADMIN_TUGMALARI);
   }
 }
 
@@ -321,11 +337,12 @@ export async function POST(req: Request) {
 
     const matn = String(message.text ?? '').trim();
 
-    // ADMIN CHATI (raqami orqali tanilgan): oylik PDF tugmalari — istalgan kun, cheklovsiz
+    // ADMIN CHATI (raqami orqali tanilgan): oylik PDF tugmalari — istalgan kun, cheklovsiz;
+    // boshqa har qanday matn — zakaz hisobi ("12 125", "12 125 hajm 300 ta")
     if (await adminChatimi(chatId)) {
       if (matn === OTGAN_OY_PDF) await adminPdfYuborish(token, chatId, hisobotOyi, bugun);
       else if (matn === JORIY_OY_PDF) await adminPdfYuborish(token, chatId, joriyOy, bugun);
-      else await telegramXabarYuborish(token, chatId, 'Oylik PDF: qaysi oy kerak?', ADMIN_TUGMALARI);
+      else await adminZakazSorovi(token, chatId, matn);
       return NextResponse.json({ ok: true });
     }
 
