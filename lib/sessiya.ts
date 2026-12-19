@@ -90,25 +90,26 @@ function teng(a: string, b: string) {
 
 // Yangi sessiya tokenini yaratish: "<ma'lumot>.<imzo>".
 // versiya — kirish paytidagi shu rol PIN versiyasi (lib/pinlar.ts): PIN almashtirilsa, token eskiradi.
-export async function sessiyaYaratish(rol: Rol, versiya = 0): Promise<string> {
+// qurilma — ruxsat berilgan qurilma raqami (lib/qurilmalar.ts): qurilma ro'yxatdan o'chirilsa, token eskiradi.
+export async function sessiyaYaratish(rol: Rol, versiya = 0, qurilma = ''): Promise<string> {
   const malumot = base64url(
-    kodlovchi.encode(JSON.stringify({ rol, exp: Date.now() + SESSIYA_MUDDATI_SONIYA * 1000, v: versiya }))
+    kodlovchi.encode(JSON.stringify({ rol, exp: Date.now() + SESSIYA_MUDDATI_SONIYA * 1000, v: versiya, q: qurilma }))
   );
   return `${malumot}.${await imzolash(malumot)}`;
 }
 
-// Token ichidagi rol va PIN versiyasi (imzo va muddat tekshirilgan). Versiyasiz eski token — 0.
-async function tokenOchish(token?: string | null): Promise<{ rol: Rol; v: number } | null> {
+// Token ichidagi rol, PIN versiyasi va qurilma (imzo va muddat tekshirilgan). Versiyasiz eski token — 0, qurilmasiz — ''.
+async function tokenOchish(token?: string | null): Promise<{ rol: Rol; v: number; q: string } | null> {
   if (!token) return null;
   const [malumot, imzo] = token.split('.');
   if (!malumot || !imzo) return null;
 
   try {
     if (!teng(await imzolash(malumot), imzo)) return null;
-    const { rol, exp, v } = JSON.parse(base64urlDekod(malumot));
+    const { rol, exp, v, q } = JSON.parse(base64urlDekod(malumot));
     if (typeof exp !== 'number' || exp < Date.now()) return null;
     if (!ROLLAR.includes(rol)) return null;
-    return { rol, v: Number.isInteger(v) ? v : 0 };
+    return { rol, v: Number.isInteger(v) ? v : 0, q: typeof q === 'string' ? q : '' };
   } catch {
     return null;
   }
@@ -119,13 +120,23 @@ export async function sessiyaniTekshirish(token?: string | null): Promise<Rol | 
   return (await tokenOchish(token))?.rol ?? null;
 }
 
-// So'rovdagi cookie'dan rolni aniqlash (API route'lar uchun).
-// PIN almashtirilgan bo'lsa (tokendagi versiya eskirgan) — kirish bekor: null, qurilma kirish sahifasiga qaytadi.
-export async function sorovRoli(req: { cookies: { get(nom: string): { value: string } | undefined } }): Promise<Rol | null> {
+type CookieliSorov = { cookies: { get(nom: string): { value: string } | undefined } };
+
+// So'rovdagi cookie'dan kirish (rol va qurilma) — API route'lar uchun.
+// Kirish bekor (null, qurilma kirish sahifasiga qaytadi): PIN almashtirilgan (tokendagi versiya eskirgan),
+// qurilma ro'yxatdan o'chirilgan yoki token qurilmasiz (qurilma tasdig'idan oldingi eski kirish).
+export async function sorovSessiyasi(req: CookieliSorov): Promise<{ rol: Rol; qurilma: string } | null> {
   const t = await tokenOchish(req.cookies.get(SESSIYA_COOKIE)?.value);
-  if (!t) return null;
-  // Bazaga murojaat qiluvchi qism alohida faylda — proxy uni yuklamaydi
+  if (!t || !t.q) return null;
+  // Bazaga murojaat qiluvchi qismlar alohida fayllarda — proxy ularni yuklamaydi
   const { pinVersiyalari } = await import('@/lib/pinlar');
   const versiya = await pinVersiyalari();
-  return versiya && t.v !== versiya[t.rol] ? null : t.rol;
+  if (versiya && t.v !== versiya[t.rol]) return null;
+  const { qurilmaRuxsatdami } = await import('@/lib/qurilmalar');
+  if (!(await qurilmaRuxsatdami(t.q, t.rol))) return null;
+  return { rol: t.rol, qurilma: t.q };
+}
+
+export async function sorovRoli(req: CookieliSorov): Promise<Rol | null> {
+  return (await sorovSessiyasi(req))?.rol ?? null;
 }

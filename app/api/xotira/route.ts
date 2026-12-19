@@ -26,6 +26,7 @@ import {
 import { oyDavomati } from '@/lib/davomatServer';
 import { boshliqniOqish } from '@/lib/oylikQaydnoma';
 import { URINISH_PREFIKSI } from '@/lib/kirishCheklovi';
+import { QURILMA_KALITI } from '@/lib/qurilmalar';
 
 // Bu kalitlarni faqat admin o'zgartira oladi (Sozlamalar sahifasi)
 const FAQAT_ADMIN_KALITLAR = [
@@ -166,7 +167,7 @@ export async function GET(req: NextRequest) {
       where: {
         AND: [
           ...(dan && !isNaN(dan.getTime()) ? [{ updatedAt: { gt: dan } }] : []),
-          { kalit: { notIn: [PIN_KALITI, 'zavod_telegram_bot_token', 'zavod_oxirgi_sana', 'zavod_oxirgi_smena', 'zavod_foydalanuvchi', 'zavod_bot_sorovlar', 'zavod_rad_etilganlar'] } },
+          { kalit: { notIn: [PIN_KALITI, QURILMA_KALITI, 'zavod_telegram_bot_token', 'zavod_oxirgi_sana', 'zavod_oxirgi_smena', 'zavod_foydalanuvchi', 'zavod_bot_sorovlar', 'zavod_rad_etilganlar'] } },
           { NOT: { kalit: { startsWith: 'zavod_smena_' } } },
           // Smena hisobotlari qachon yuborilgani — faqat server uchun
           { NOT: { kalit: { startsWith: 'zavod_hisobot_' } } },

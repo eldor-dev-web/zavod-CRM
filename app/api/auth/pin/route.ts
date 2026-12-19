@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server';
 import { pinlarniOlish, pinlarniSaqlash, pinTogriMi } from '@/lib/pinlar';
-import { SESSIYA_COOKIE, SESSIYA_COOKIE_SOZLAMASI, sessiyaYaratish, sorovRoli } from '@/lib/sessiya';
+import { SESSIYA_COOKIE, SESSIYA_COOKIE_SOZLAMASI, sessiyaYaratish, sorovRoli, sorovSessiyasi } from '@/lib/sessiya';
 
 // PIN-kodlarni faqat admin ko'radi va o'zgartiradi
 
@@ -16,7 +16,8 @@ export async function GET(req: NextRequest) {
 }
 
 export async function POST(req: NextRequest) {
-  if ((await sorovRoli(req)) !== 'admin') return NextResponse.json({ xato: 'Ruxsat yo\'q' }, { status: 403 });
+  const sessiya = await sorovSessiyasi(req);
+  if (sessiya?.rol !== 'admin') return NextResponse.json({ xato: 'Ruxsat yo\'q' }, { status: 403 });
 
   let body: any;
   try {
@@ -38,7 +39,7 @@ export async function POST(req: NextRequest) {
     // uning kirishi yangi versiya bilan yangilanadi
     const versiya = await pinlarniSaqlash({ admin, master, kontrolchi, mexanik });
     const javob = NextResponse.json({ ok: true });
-    javob.cookies.set(SESSIYA_COOKIE, await sessiyaYaratish('admin', versiya.admin), SESSIYA_COOKIE_SOZLAMASI);
+    javob.cookies.set(SESSIYA_COOKIE, await sessiyaYaratish('admin', versiya.admin, sessiya.qurilma), SESSIYA_COOKIE_SOZLAMASI);
     return javob;
   } catch (err) {
     console.error('PIN saqlash xatosi:', err);

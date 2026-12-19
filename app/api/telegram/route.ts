@@ -7,6 +7,7 @@ import { telegramgaYuborish } from '@/lib/hisobot';
 import { oldingiOy, toshkentOy, toshkentSana } from '@/lib/sana';
 import { OY_YOPILISH_KUNI } from '@/lib/oyQulfi';
 import { ZAKAZ_NAMUNA, zakazBuyrugi, zakazJavobi, zakazlarRoyxati } from '@/lib/zakazHisobi';
+import { qurilmaTugmasi } from '@/lib/qurilmalar';
 
 // Raqam so'raydigan doimiy tugma (har safar bosib oylikni ko'rish mumkin)
 const RAQAM_TUGMASI = {
@@ -247,6 +248,19 @@ export async function POST(req: Request) {
 
   try {
     const body = await req.json();
+
+    // Qurilma so'rovidagi tugma (✅ Ruxsat berish / ❌ Rad etish) — faqat admin chatidan qabul qilinadi
+    const cb = body?.callback_query;
+    if (cb) {
+      const cbChat = cb.message?.chat;
+      if (cbChat?.type === 'private' && cbChat.id !== undefined && (await adminChatimi(cbChat.id))) {
+        const cbToken =
+          process.env.TELEGRAM_BOT_TOKEN || String(await xotiradanOlish<unknown>('zavod_telegram_bot_token', '')).trim();
+        if (cbToken) await qurilmaTugmasi(cbToken, cb);
+      }
+      return NextResponse.json({ ok: true });
+    }
+
     const message = body?.message;
     if (!message?.chat || message.chat.type !== 'private') return NextResponse.json({ ok: true });
 
